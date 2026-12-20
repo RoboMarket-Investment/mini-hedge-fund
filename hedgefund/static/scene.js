@@ -1,7 +1,10 @@
 // The hero object: two isometric clay towers on one rounded plinth. The fund tower stands on the left,
-// buy-and-hold on the right; each tower's height is its equity at the scrubbed moment. The fund's cap wears the
-// verdict colour (coral behind, green ahead), hold's cap is porcelain, as their lines in the timeline. The value
-// plaques under the plinth are HTML that app.js places at the screen points this module projects (anchors()).
+// buy-and-hold on the right; each tower's height is its equity at the scrubbed moment, measured from zero at the
+// slab top (no cut axis: a 6% gap is drawn as a 6% gap). The fund tower is the one teal solid (the R09 accent),
+// hold is porcelain clay, as their lines in the timeline. The gap itself carries the verdict colour: behind, a
+// coral glass slice fills the fund tower up to hold's level (the value it is missing); ahead, the fund tower's
+// own top above hold's level turns green. The value plaques under the plinth are HTML that app.js places at the
+// screen points this module projects (anchors()).
 //
 // Camera and light follow blender/make_icons.py, so the plinth sits in the same clay world as the icons:
 // orthographic, 48 degrees yaw, 35.264 degrees elevation, one soft key from the upper left. Every clay is
@@ -24,7 +27,7 @@ export function webglAvailable() {
 }
 
 // ------------------------------------------------------------------ palettes (dark = R09 slate clay, light = R10 white clay + line art)
-const CAP_BV_D = 0.06;   // cap bevel (dark); the light theme uses 0.45x, as make_icons tightens bevels for Freestyle
+const CAP_BV_D = 0.085; // tower top bevel (dark); the light theme uses 0.45x, as make_icons tightens bevels for Freestyle
 const SLAB_BV_D = 0.07;  // plinth bevel (dark)
 // The make_icons.py palette and rig, used as they are, so the diorama and the icons come from one hand:
 // albedos (clay, clay_dark, teal; light: white clay and deep teal) lit by the icon rig's flat ambient + one key
@@ -40,20 +43,20 @@ const RIGS = {
 };
 const PALETTES = {
   dark: {
-    // R09: towers in clay, the plinth one step down the ramp (clay_dark, the engraved-panel slate) so the
-    // towers stay the subject, the leader's cap in the one matte teal; rim lines on key-facing bevels
-    slab: '#3c4749', tower: '#a3b4b6', cap: '#219b97', capRim: 0.55, lose: '#e46f5f', dim: 0.92,
+    // R09: the fund tower in the one teal, hold in porcelain clay, the plinth a dark graphite slab so the towers stay
+    // the subject; rim lines on key-facing bevels; the gap in a coral glass with a frosted top (hold's level)
+    slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.16, glassTop: 0.74, glassEdge: '#ffd9cf',
     rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
-    win: '#2fb886', holdCap: '#dbe5e6', warm: '#ffc58f', ambCol: '#cfe0ff', keyCol: '#fff0dc',
+    win: '#35c48d', warm: '#ffc58f', ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
     near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.2, reflFade: 2.2,
-    contact: 0.3, ground: 0.42, ao: 0.3, seamA: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
+    contact: 0.3, ground: 0.42, ao: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
   light: {
     // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
-    slab: '#f4f6f6', tower: '#eef3f3', cap: '#1f5a5e', capRim: 0, lose: '#d66a60', dim: 0.97,
+    slab: '#f4f6f6', tower: '#eef3f3', fund: '#2a6d70', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
     rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#dfe8ec',
-    win: '#2f8a62', holdCap: '#56666e', warm: '#ffe2c4',
+    win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
     fres: 0.18, spec: 0.05, fall: 0.12, pool: 0.03, contactAO: 0.32, groove: 0.0, slabFall: 0.1, refl: 0.08, reflFade: 3,
     contact: 0.18, ground: 0.3, ao: 0.16, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
@@ -70,16 +73,17 @@ const BASE_YAW = 48;
 const ELEV = 35.264;
 const RIGHT = new THREE.Vector3(Math.cos(BASE_YAW * DEG), 0, -Math.sin(BASE_YAW * DEG)); // screen-horizontal at rest
 const FWD = new THREE.Vector3(Math.sin(BASE_YAW * DEG), 0, Math.cos(BASE_YAW * DEG));    // toward the viewer, on the ground
-const TW = 0.9;          // tower footprint
-const TR = 0.15;         // tower corner radius
-const CAP_H = 0.26;      // cap slab height (the colour carrier: fund in the verdict colour, hold in porcelain)
+const TW = 0.98;         // tower footprint
+const TR = 0.2;          // tower corner radius
+const TOWER_H0 = 0.6;    // the tower mesh's own height before it is stretched (see STRETCH)
+const TOWER_MIN = 0.3;   // the shortest a tower is drawn (its top bevel needs the room)
 const SLAB_T = 0.22;     // plinth thickness
-const H_MIN = 0.3;       // tower height at the bottom of the money domain
+const H_MIN = 0;         // zero money stands at the slab top: heights are proportional to value
 const H_SPAN = 3.4;      // tower height across the money domain
 // a round plinth just big enough for the two towers: no empty corners, the same footprint from any turn
 const LAYOUTS = {
-  wide: { d: 0.8, R: 1.64, span: H_SPAN * 0.88 },
-  stacked: { d: 0.8, R: 1.64, span: H_SPAN * 0.7 },
+  wide: { d: 0.84, R: 1.72, span: H_SPAN * 0.74 },
+  stacked: { d: 0.84, R: 1.72, span: H_SPAN * 0.5 },
 };
 
 function camDir(yawDeg, elevDeg = ELEV) {
@@ -188,10 +192,15 @@ function shadowPlane(size, tex, opacity, order = 0) {
 // normal so bevels and rounded corners shade smoothly; the slab top also takes the key light's cast shadows of
 // the towers (the GT's long, crisp-edged bands, widening with distance like the 8 degree sun), and up-facing
 // bevels that face the key catch make_icons' thin rim (dark theme only).
-const VS = `
+// Each tower is ONE mesh (a rounded block with a bevelled top), set to any height by sliding the vertices above
+// uCut up by uStretch: the walls lengthen, the top bevel keeps its shape, and there is no cap, lid or seam.
+const STRETCH = `
+uniform float uCut, uStretch;
+vec3 stretched() { vec3 p = position; if (p.y > uCut) p.y += uStretch; return p; }`;
+const VS = STRETCH + `
 varying vec3 vN; varying vec3 vW;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec4 w = modelMatrix * vec4(stretched(), 1.0);
   vW = w.xyz;
   vN = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -199,7 +208,7 @@ void main() {
 const FS = `
 uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey; uniform vec3 uSideTint; uniform vec3 uView; uniform vec3 uBack; uniform vec3 uWarm; uniform vec3 uAmbCol; uniform vec3 uKeyCol;
 uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR, uTopLift, uSideK, uTopY, uFall, uFres, uSpec, uPool, uContact, uGroove, uNear;
-uniform vec3 uKeyPos;
+uniform vec3 uKeyPos; uniform vec3 uSplitAlb; uniform float uSplit; uniform vec2 uCenter; uniform float uSoft;
 uniform vec4 uTw[2];   // per tower: x, z, height above the slab top, footprint half-size
 varying vec3 vN; varying vec3 vW;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -248,7 +257,11 @@ void main() {
   // make_icons' rim: a bevel (above or below) facing the key lifts its colour halfway to white and glows a little
   float m = max(abs(n.x), max(abs(n.y), abs(n.z)));
   float k = uRim * smoothstep(0.03, 0.35, 1.0 - m) * smoothstep(0.05, 0.3, abs(n.y)) * smoothstep(-0.05, 0.35, dot(n, uKey));
-  vec3 alb = mix(uAlb, (uAlb + uRimCol) * 0.5, k);
+  // a tower ahead of hold: its own top above hold's level wears the verdict colour, with a fine lit seam at the level
+  float above = step(uSplit, vW.y);
+  vec3 alb0 = mix(uAlb, uSplitAlb, above);
+  vec3 alb = mix(alb0, (alb0 + uRimCol) * 0.5, k);
+  mul *= 1.0 + 0.5 * side * (1.0 - smoothstep(0.0, 0.01, abs(vW.y - uSplit)));
   // a cool cast on the walls (light theme), and the top face lifted above the lit wall, as in the R09 badge
   alb = mix(alb, alb * uSideTint, uSideK * side);
   float top = smoothstep(0.75, 0.98, n.y);
@@ -257,6 +270,14 @@ void main() {
   // the warm back light: a narrow fresnel rim on the silhouettes turned toward it (the R05 gold edge), strongest up high
   float fr = pow(1.0 - clamp(dot(n, uView), 0.0, 1.0), 2.4);
   col += uWarm * uFres * fr * smoothstep(0.76, 0.92, dot(n, uBack)) * mix(0.3, 1.0, fall) * side;
+  // a studio softbox reflected in each wall: a broad, soft vertical band a third of the way across the face, fading
+  // toward the foot, so a wall reads as a satin surface with depth rather than a flat fill
+  if (uSoft > 0.0 && side > 0.9) {
+    vec3 tg = normalize(cross(vec3(0.0, 1.0, 0.0), n));
+    float s = dot(vW.xz - uCenter, tg.xz) / 0.5;
+    float band = exp(-pow((s + 0.3) / 0.3, 2.0)) * smoothstep(0.1, 1.0, fall) * max(dot(n, uKey), 0.25);
+    col += uKeyCol * uSoft * band * alb;
+  }
   // satin: a soft key highlight on the lit faces
   vec3 H = normalize(uKey + uView);
   col += uWarm * uSpec * pow(max(dot(n, H), 0.0), 36.0);
@@ -266,11 +287,11 @@ void main() {
 // point moved along the view direction keeps its pixel: every mirrored vertex is slid up the view ray onto the slab
 // plane, which gives it the plane's depth (the towers in front still hide it) and the point it reflects at (so the
 // fragment can clip to the slab's top face and fade with the distance below the plane).
-const RVS = `
+const RVS = STRETCH + `
 uniform vec3 uView; uniform float uPlane;
 varying vec3 vQ; varying float vD; varying vec3 vN;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec4 w = modelMatrix * vec4(stretched(), 1.0);
   vD = uPlane - w.y;
   vec3 q = w.xyz + uView * (vD / max(uView.y, 1e-3));
   vQ = q;
@@ -288,11 +309,53 @@ void main() {
   float shade = 0.55 + 0.45 * clamp(abs(vN.z) * 0.6 + abs(vN.y) * 0.9, 0.0, 1.0);
   gl_FragColor = vec4(enc(uCol * shade), a);
 }`;
-function reflMat(hex, k, discR, fade) {
+function reflMat(hex, k, discR, fade, src) {
   return new THREE.ShaderMaterial({
     vertexShader: RVS, fragmentShader: RFS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uCol: { value: new THREE.Color(hex) }, uK: { value: k }, uDiscR: { value: discR }, uFade: { value: fade },
-      uView: { value: new THREE.Vector3(0, 1, 0) }, uPlane: { value: SLAB_T } },
+      uView: { value: new THREE.Vector3(0, 1, 0) }, uPlane: { value: SLAB_T },
+      // the reflected tower stretches with its tower: the same uniform objects
+      uCut: src ? src.uniforms.uCut : { value: 1e3 }, uStretch: src ? src.uniforms.uStretch : { value: 0 } },
+  });
+}
+// the R10 outline hull of a stretched tower: its back faces in the line colour, stretched with it
+const HFS = 'uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }';
+const HVS = STRETCH + '\nvoid main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(stretched(), 1.0); }';
+// The gap glass: the value the fund is missing, drawn as a tinted glass slice from the fund's top to hold's level.
+// Thin walls read by their fresnel; the top face (hold's level) and the top edge of each wall catch a bright line.
+const GVS = `
+varying vec3 vN; varying vec3 vW; varying vec3 vL;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vL = position;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const GFS = `
+uniform vec3 uCol; uniform vec3 uEdgeCol; uniform vec3 uView; uniform float uA, uTopA, uY1, uHalf, uR, uBack;
+varying vec3 vN; varying vec3 vW; varying vec3 vL;
+vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+float sdRound(vec2 p, float a, float r) { vec2 q = abs(p) - vec2(a - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void main() {
+  vec3 n = normalize(vN);
+  float fr = pow(1.0 - abs(dot(n, uView)), 1.6);
+  float e;
+  float a = uA * mix(1.0, 0.55, uBack) + 0.42 * fr;
+  // the top face (hold's level) is frosted: it scatters, so the fund's own top shows through only as a soft shape
+  if (n.y > 0.9) { e = 1.0 - smoothstep(0.0, 0.03, -sdRound(vL.xz, uHalf, uR)); a = uTopA; }
+  else {
+    // the wall's top edge (hold's level) and its rounded vertical corners catch the light, as a glass prism's do
+    float corner = smoothstep(uHalf - uR * 0.9, uHalf - uR * 0.15, min(abs(vL.x), abs(vL.z)));
+    e = max(1.0 - smoothstep(0.0, 0.016, uY1 - vW.y), 0.45 * corner) * (1.0 - uBack);
+  }
+  vec3 c = mix(uCol, uEdgeCol, clamp(0.3 * fr + e, 0.0, 1.0));
+  gl_FragColor = vec4(enc(c), clamp(a + 0.7 * e, 0.0, 0.96));
+}`;
+function glassMat(pal, back) {
+  return new THREE.ShaderMaterial({
+    vertexShader: GVS, fragmentShader: GFS, transparent: true, depthWrite: false, side: back ? THREE.BackSide : THREE.FrontSide,
+    uniforms: { uCol: { value: new THREE.Color(pal.lose) }, uEdgeCol: { value: new THREE.Color(pal.glassEdge) }, uView: { value: new THREE.Vector3(0, 1, 0) },
+      uA: { value: pal.glassA }, uTopA: { value: pal.glassTop }, uY1: { value: 1 }, uHalf: { value: TW / 2 }, uR: { value: TR }, uBack: { value: back ? 1 : 0 } },
   });
 }
 function clay(hex, pal, rim, extra = {}) {
@@ -310,6 +373,8 @@ function clay(hex, pal, rim, extra = {}) {
       uPool: { value: 0 }, uContact: { value: 0 }, uGroove: { value: 0 },
       uKeyPos: { value: new THREE.Vector3(-3.2, 6.0, 4.4) }, uNear: { value: pal.near || 0 },
       uAmbCol: { value: new THREE.Color(pal.ambCol || '#ffffff') }, uKeyCol: { value: new THREE.Color(pal.keyCol || '#ffffff') },
+      uCut: { value: 1e3 }, uStretch: { value: 0 },
+      uSplit: { value: 1e3 }, uSplitAlb: { value: new THREE.Color(pal.win || '#ffffff') }, uCenter: { value: new THREE.Vector2() }, uSoft: { value: 0 },
       ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
     },
   });
@@ -387,9 +452,11 @@ class Core {
     const u = Math.max((x1 - x0) / aw, (y1 - y0) / ah);
     const cx = (x0 + x1) / 2;
     const cam = this.camera;
-    // centred horizontally; vertically the scene sits on the bottom padding, so spare room stays above the towers
+    // centred in the padded box both ways (the towers are framed at the period's tallest value, so the replay never
+    // leaves it): no band of empty room above the towers on a tall phone box
+    const spare = Math.max(0, ah - (y1 - y0) / u);
     cam.left = cx - (pad.l + aw / 2) * u; cam.right = cam.left + w * u;
-    cam.bottom = y0 - pad.b * u; cam.top = cam.bottom + h * u;
+    cam.bottom = y0 - (pad.b + spare / 2) * u; cam.top = cam.bottom + h * u;
     cam.updateProjectionMatrix();
     this.upp = u;
     if (ky || kp) this.setView(ky, kp);
@@ -426,33 +493,17 @@ class Core {
       return y === -Infinity ? bottom : y;
     };
     const baseF = P(tf.x, SLAB_T, tf.z), baseH = P(th.x, SLAB_T, th.z);
-    // the gap: measured on the trailing tower, from its own top up to the leader's height (the dashed "hold level" box)
-    const trail = leader === 'fund' ? 'hold' : leader === 'hold' ? 'fund' : null;
+    // the gap, on the fund tower: its outside (left) silhouette edge from the lower top to the higher one
     let gap = null;
-    if (trail) {
-      const lo = trail === 'fund' ? hf : hh, hi = trail === 'fund' ? hh : hf;
-      const eLo = this.edges(trail, lo), eHi = this.edges(trail, hi), lead = this.edges(leader, hi);
-      const outer = trail === 'fund' ? 0 : 3; // the trailing tower's outside edge, away from the leader
-      const inner = trail === 'fund' ? 3 : 0;
-      gap = {
-        side: trail === 'fund' ? -1 : 1,
-        lo: eLo[outer], hi: eHi[outer],
-        // the level line: from the dashed box's inner top corner to the leader's facing top corner
-        lvlA: eHi[inner], lvlB: lead[trail === 'fund' ? 0 : 3],
-      };
+    if (leader) {
+      const lo = Math.min(hf, hh), hi = Math.max(hf, hh);
+      const eLo = this.edges('fund', lo), eHi = this.edges('fund', hi);
+      gap = { lo: eLo[0], hi: eHi[0], dir: leader === 'fund' ? 'up' : 'down' };
     }
-    // the axis break: the towers start from a cut money axis, so each wears a broken-axis gap low on its
-    // visible faces (left edge, front corner, right edge), the chart convention for "not drawn from zero"
-    const cut = (id) => {
-      const e = this.edges(id, SLAB_T + H_MIN * 0.5);
-      const mid = e[1].y > e[2].y ? e[1] : e[2];
-      return [e[0], mid, e[3]];
-    };
     return {
-      leader, topF, topH, baseF, baseH, gap, cuts: [cut('fund'), cut('hold')],
+      leader, topF, topH, baseF, baseH, gap,
       footF: { x: baseF.x, y: under(baseF.x) }, footH: { x: baseH.x, y: under(baseH.x) },
       slab: { left, right, bottom, top },
-      trophy: leader === 'fund' ? topF : leader === 'hold' ? topH : null,
       upp: this.upp,
     };
   }
@@ -528,7 +579,12 @@ class GLTowers extends Core {
   addHull(mesh, axes) {
     const pal = this.pal;
     if (!pal.hull) return;
-    const h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: pal.hull, side: THREE.BackSide }));
+    const u = mesh.material.uniforms;
+    const mat = u && u.uCut
+      ? new THREE.ShaderMaterial({ vertexShader: HVS, fragmentShader: HFS, side: THREE.BackSide,
+        uniforms: { uColor: { value: new THREE.Color(pal.hull) }, uCut: u.uCut, uStretch: u.uStretch } })
+      : new THREE.MeshBasicMaterial({ color: pal.hull, side: THREE.BackSide });
+    const h = new THREE.Mesh(mesh.geometry, mat);
     mesh.add(h);
     this.hulls.push({ mesh, h, axes });
   }
@@ -568,7 +624,7 @@ class GLTowers extends Core {
     this.clays = [];
     this.refls = [];
     const mk = (hex, rim, extra) => { const m = clay(hex, pal, rim, extra); this.clays.push(m); return m; };
-    this.slabMat = mk(pal.slab, 0.6, { uShadow: 1, uDiscR: L.R - SBV * 0.5, uPool: pal.pool, uContact: pal.contactAO, uGroove: pal.groove,
+    this.slabMat = mk(pal.slab, 1.3, { uShadow: 1, uDiscR: L.R - SBV * 0.5, uPool: pal.pool, uContact: pal.contactAO, uGroove: pal.groove,
       uFloor: 0, uTopY: SLAB_T, uFall: pal.slabFall, uFres: pal.fres * 0.5 });
     const slab = new THREE.Mesh(block(D, D, SLAB_T, L.R, SBV, 72), this.slabMat);
     root.add(slab);
@@ -606,49 +662,63 @@ class GLTowers extends Core {
       // a faint contact darkening hugging the base (the rig's sky occlusion); the key's cast shadow is in the slab shader
       const contact = shadowPlane(TW * 1.5, blurTexture(0.68, 0.68, 0.14, 0.05), pal.contact, 1);
       contact.position.y = 0.003;
-      const walls = { uFloor: SLAB_T, uFall: pal.fall, uFres: pal.fres };
-      const bodyMat = mk(pal.tower, 1, { ...walls, uAO: pal.ao });
-      const body = new THREE.Mesh(block(TW, TW, 1, TR, 0, 12), bodyMat);
-      const capMat = mk(pal.tower, 1, walls);
-      const cap = new THREE.Mesh(block(TW, TW, CAP_H, TR, CBV, 12), capMat);
-      // the cap's top edge: the R10 outline (light); dark draws no line, the shader rim carries the edge
-      const capLine = this.line(rrLoop(TW - 2 * CBV, TW - 2 * CBV, Math.max(0.01, TR - CBV), CAP_H + 0.002, 6), pal.edge, pal.edgeA);
+      const walls = { uFloor: SLAB_T, uFall: pal.fall, uFres: pal.fres * (id === 'fund' ? 0.35 : 1), uCenter: new THREE.Vector2(p.x, p.z), uSoft: pal.soft || 0 };
+      const own = id === 'fund' ? pal.fund : pal.tower;
+      const tint = id === 'fund' && pal.fundAmb ? { uAmbCol: new THREE.Color(pal.fundAmb) } : {};
+      // one mesh: a rounded block TOWER_H0 tall with a bevelled top; its lower bevel sits under the slab top, hidden
+      const mat = mk(own, id === 'fund' ? pal.fundRim : 1, { ...walls, ...tint, uAO: pal.ao, uCut: TOWER_H0 - CBV - 0.02 });
+      const geo = block(TW, TW, TOWER_H0 + CBV, TR, CBV, 12);
+      geo.translate(0, -CBV, 0);
+      const mesh = new THREE.Mesh(geo, mat);
+      // the top face's edge: the R10 outline (light); dark draws no line, the shader rim carries the edge
+      const capLine = this.line(rrLoop(TW - 2 * CBV, TW - 2 * CBV, Math.max(0.01, TR - CBV), 0.002, 6), pal.edge, pal.edgeA);
       capLine.visible = pal.edgeA > 0;
-      cap.add(capLine);
-      // the cap seam: an R10 outline (light); in the dark the rim catches the seam's lower edge as a thin light line
-      if (pal.lineA) {
-        // Freestyle draws both: the crease where the cap wall starts above its lower bevel, and the seam on the body
-        cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, CBV, 6), pal.edge, pal.lineA));
-        cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, 0.0, 6), pal.edge, pal.lineA));
-      }
-      let seam = null;
-      if (!pal.lineA && pal.seamA) { seam = this.line(rrLoop(TW + 0.004, TW + 0.004, TR, 0.004, 6), pal.rim, pal.seamA); cap.add(seam); }
-      g.add(contact, body, cap);
-      this.addHull(body, 'xz');
-      this.addHull(cap, 'xyz');
+      g.add(contact, mesh, capLine);
+      this.addHull(mesh, 'xz');
       if (pal.lineA) {
         // R10 line art: the foot where the tower meets the slab (a crease Freestyle draws); the rounded
         // vertical corners are smooth, so like the GT they get no line, only the silhouette
-        body.add(this.line(rrLoop(TW, TW, TR, 0.004, 6), pal.edge, pal.lineA));
+        g.add(this.line(rrLoop(TW, TW, TR, 0.004, 6), pal.edge, pal.lineA));
       }
       root.add(g);
-      // its reflection in the slab: the same meshes mirrored in the slab plane (see RVS)
+      // its reflection in the slab: the same mesh mirrored in the slab plane (see RVS)
       let refl = null;
       if (pal.refl) {
         const rg = new THREE.Group();
         rg.position.set(p.x, SLAB_T, p.z);
         rg.scale.y = -1;
-        rg.position.y = SLAB_T;
-        const rb = new THREE.Mesh(body.geometry, reflMat(pal.tower, pal.refl, L.R - SBV * 1.5, pal.reflFade));
-        const rc = new THREE.Mesh(cap.geometry, reflMat(pal.tower, pal.refl * 1.1, L.R - SBV * 1.5, pal.reflFade));
-        rb.renderOrder = rc.renderOrder = 0.5;
-        rg.add(rb, rc);
+        const rb = new THREE.Mesh(geo, reflMat(own, pal.refl, L.R - SBV * 1.5, pal.reflFade, mat));
+        rb.renderOrder = 0.5;
+        rg.add(rb);
         root.add(rg);
-        this.refls.push(rb.material, rc.material);
-        refl = { rb, rc };
+        this.refls.push(rb.material);
+        refl = { rb };
       }
-      this.towers[id] = { g, body, cap, capMat, bodyMat, capLine, seam, contact, refl };
+      this.towers[id] = { g, mesh, mat, capLine, contact, refl };
     }
+    // the gap glass on the fund tower: inner walls first, then the outer ones, then (light) its R10 outlines
+    const gg = new THREE.Group();
+    const fp = this.towerPos('fund');
+    gg.position.set(fp.x, SLAB_T, fp.z);
+    const ggeo = block(TW, TW, 1, TR, 0, 12);
+    const gBack = new THREE.Mesh(ggeo, glassMat(pal, true)), gFront = new THREE.Mesh(ggeo, glassMat(pal, false));
+    gBack.renderOrder = 3; gFront.renderOrder = 4;
+    const gLines = new THREE.Group();
+    if (pal.lineA) {
+      gLines.add(this.line(rrLoop(TW + 0.004, TW + 0.004, TR, 0, 8), pal.glassEdge, 0.9));
+      const bottom = this.line(rrLoop(TW + 0.006, TW + 0.006, TR, 0, 8), pal.glassEdge, 0.55);
+      bottom.name = 'bottom';
+      gLines.add(bottom);
+    }
+    gg.add(gBack, gFront, gLines);
+    gg.visible = false;
+    root.add(gg);
+    this.glass = { g: gg, back: gBack, front: gFront, lines: gLines, mats: [gBack.material, gFront.material] };
+    // the glass is hidden until the fund trails: compile its two programs now, off the main thread where the driver
+    // can (KHR_parallel_shader_compile), so its first appearance mid-replay never stalls a frame
+    gg.visible = true;
+    try { const p = this.renderer.compileAsync(gg, this.camera, this.scene); if (p && p.catch) p.catch(() => {}); } catch (e) { /* compiled lazily instead */ }
+    gg.visible = false;
     this.built = this.mode + '|' + this.theme;
     this.viewUniforms();
     this.apply();
@@ -661,6 +731,7 @@ class GLTowers extends Core {
     const v = camDir(BASE_YAW + this.yaw, ELEV + this.pitch);
     for (const m of this.clays) m.uniforms.uView.value.copy(v);
     for (const m of this.refls || []) m.uniforms.uView.value.copy(v);
+    if (this.glass) for (const m of this.glass.mats) m.uniforms.uView.value.copy(v);
   }
   apply() {
     if (!this.towers) return;
@@ -669,24 +740,26 @@ class GLTowers extends Core {
     const tops = { fund: this.H(f), hold: this.H(h) };
     const leader = (this.leader = this.computeLeader(f, h));
     for (const [id, t] of Object.entries(this.towers)) {
-      const top = tops[id] - SLAB_T;
-      // the body runs up into the cap's lower bevel, so a grey cap meets its tower without a groove (no "lid")
-      t.body.scale.y = Math.max(0.05, top - CAP_H + pal.capBv + 0.004);
-      t.cap.position.y = top - CAP_H;
-      // the fund's cap carries the verdict colour (coral behind, green ahead), hold's cap is porcelain: the same
-      // two colours as the Fund and Hold lines of the timeline, so the towers need no legend of their own
-      const trailing = leader && leader !== id;
-      const capHex = id === 'hold' ? pal.holdCap : leader === 'fund' ? pal.win : leader === 'hold' ? pal.lose : pal.tower;
-      setClay(t.capMat, capHex, pal, id === 'fund' && leader ? pal.capRim || 0.4 : 1);
-      const bodyHex = '#' + new THREE.Color(pal.tower).multiplyScalar(trailing ? pal.dim : 1).getHexString();
-      t.bodyMat.uniforms.uAlb.value.set(bodyHex);
+      const top = Math.max(TOWER_MIN, tops[id] - SLAB_T);
+      // the one mesh stretched to its height (the reflection and the outline hull share these uniforms)
+      t.mat.uniforms.uStretch.value = top - TOWER_H0;
+      t.capLine.position.y = top;
+      // one clay per tower, as its line in the timeline: the fund in teal, hold in porcelain. A fund ahead of hold
+      // turns green above hold's level (the shader's split), so the lead is drawn at its true height
+      t.mat.uniforms.uSplit.value = id === 'fund' && leader === 'fund' ? tops.hold : 1e3;
+      t.mat.uniforms.uSplitAlb.value.set(pal.win);
       // the wall falloff runs from the slab to this tower's own top
-      t.bodyMat.uniforms.uTopY.value = tops[id]; t.capMat.uniforms.uTopY.value = tops[id];
-      if (t.seam) t.seam.visible = false;
-      if (t.refl) {
-        t.refl.rb.scale.y = t.body.scale.y; t.refl.rc.position.y = t.cap.position.y;
-        t.refl.rb.material.uniforms.uCol.value.set(bodyHex);
-        t.refl.rc.material.uniforms.uCol.value.set(capHex);
+      t.mat.uniforms.uTopY.value = tops[id];
+    }
+    // the gap glass: from the fund's top up to hold's level, only while the fund trails
+    if (this.glass) {
+      const gh = tops.hold - tops.fund, G = this.glass;
+      G.g.visible = leader === 'hold' && gh > 0.004;
+      if (G.g.visible) {
+        G.back.scale.y = G.front.scale.y = gh;
+        G.g.position.y = tops.fund;
+        for (const m of G.mats) m.uniforms.uY1.value = tops.hold;
+        for (const l of G.lines.children) l.position.y = l.name === 'bottom' ? 0.002 : gh;
       }
     }
     // the slab shader's casters: each tower's position, height above the slab top and footprint half-size
@@ -730,7 +803,7 @@ class SVGTowers extends Core {
   }
   build() {
     const P = PALETTES[this.theme], rig = RIGS[this.theme];
-    this.pal = { ...P, rig, slab: tones(P.slab, rig), tower: tones(P.tower, rig), win: tones(P.win, rig), lose: tones(P.lose, rig), holdCap: tones(P.holdCap, rig) };
+    this.pal = { ...P, rig, slab: tones(P.slab, rig), tower: tones(P.tower, rig), fund: tones(P.fund, rig), win: tones(P.win, rig), lose: tones(P.lose, rig) };
     this.towers = true; this.built = this.mode + '|' + this.theme; this.apply(); }
   applyDomain() { this.dirty = true; }
   apply() { this.leader = this.computeLeader(this.vals.f, this.vals.h); this.dirty = true; }
@@ -751,15 +824,17 @@ class SVGTowers extends Core {
     const { f, h } = this.vals;
     const tops = { fund: this.H(f), hold: this.H(h) };
     const a = TW / 2;
+    // a box from y0 to y1 on a tower: its two visible walls and its top
+    const box = (x, z, y0, y1, c, extra) => quad(V(x - a, y0, z + a), V(x + a, y0, z + a), V(x + a, y1, z + a), V(x - a, y1, z + a), c.left, extra) +
+      quad(V(x + a, y0, z + a), V(x + a, y0, z - a), V(x + a, y1, z - a), V(x + a, y1, z + a), c.right, extra) +
+      quad(V(x - a, y1, z + a), V(x + a, y1, z + a), V(x + a, y1, z - a), V(x - a, y1, z - a), c.top, extra);
     for (const id of ['fund', 'hold']) {
-      const t = this.towerPos(id), x = t.x, z = t.z, top = tops[id];
-      const capCol = id === 'hold' ? pal.holdCap : this.leader === 'fund' ? pal.win : this.leader === 'hold' ? pal.lose : pal.tower;
-      out += quad(V(x - a, SLAB_T, z + a), V(x + a, SLAB_T, z + a), V(x + a, top, z + a), V(x - a, top, z + a), pal.tower.left);
-      out += quad(V(x + a, SLAB_T, z + a), V(x + a, SLAB_T, z - a), V(x + a, top, z - a), V(x + a, top, z + a), pal.tower.right);
-      const cb = top - CAP_H;
-      out += quad(V(x - a, cb, z + a), V(x + a, cb, z + a), V(x + a, top, z + a), V(x - a, top, z + a), capCol.left);
-      out += quad(V(x + a, cb, z + a), V(x + a, cb, z - a), V(x + a, top, z - a), V(x + a, top, z + a), capCol.right);
-      out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, top, z - a), V(x - a, top, z - a), capCol.top);
+      const t = this.towerPos(id), top = tops[id];
+      const own = id === 'fund' ? pal.fund : pal.tower;
+      if (id === 'fund' && this.leader === 'fund') out += box(t.x, t.z, SLAB_T, tops.hold, own) + box(t.x, t.z, tops.hold, top, pal.win);
+      else out += box(t.x, t.z, SLAB_T, top, own);
+      // the gap glass: the fund's missing value up to hold's level, a translucent slice with a crisp outline
+      if (id === 'fund' && this.leader === 'hold') out += box(t.x, t.z, top, tops.hold, pal.lose, ` fill-opacity="0.32" stroke="${pal.glassEdge}" stroke-width="1" stroke-linejoin="round"`);
     }
     this.svg.innerHTML = out;
   }

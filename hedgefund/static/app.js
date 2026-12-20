@@ -408,18 +408,13 @@ function niceStep(range) {
   for (const s of [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000]) if (s >= target) return s;
   return 10000;
 }
-/** The money domain of the towers: never let a small move look like a landslide, never let a gap look like a wipe-out. */
+/** The money domain of the towers: from zero, so tower heights are in proportion to value (a 6% gap is drawn as
+ *  6% of a tower); the tallest value of the period fills the scene's height. */
 function heroDomain(pts, base, extra) {
-  let lo = base, hi = base;
-  for (const p of pts) { lo = Math.min(lo, p.f, p.h); hi = Math.max(hi, p.f, p.h); }
-  for (const v of extra) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  const minRange = base * 0.04;
-  if (hi - lo < minRange) { const c = (hi + lo) / 2; lo = c - minRange / 2; hi = c + minRange / 2; }
-  const r = hi - lo;
   let max = base;
   for (const p of pts) max = Math.max(max, p.f, p.h);
   for (const v of extra) max = Math.max(max, v);
-  return { lo: lo - r * 0.9, hi: hi + r * 0.02, start: base, step: niceStep(r), max };
+  return { lo: 0, hi: max, start: base, step: niceStep(max), max };
 }
 function sampleAt(pos) {
   const s = hero.pts, n = s.length;
@@ -534,15 +529,15 @@ function renderChips() {
   const box = $("chips");
   const ids = hero.chips.map((c) => c.s.id).join(",");
   if (box._ids !== ids) {
-    box.innerHTML = hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
-      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.7"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
-      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b></button>').join("") +
-      (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="sc"></span></div>' : "");
+    box.innerHTML = (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="sc"></span></div><div class="chip-rule" aria-hidden="true"><span class="sc"></span></div>' : "") +
+      hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
+      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.84"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
+      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b></button>').join("");
     box._ids = ids;
     watchIcons(box);
   }
-  // one shared scale for every row, from the hold line (zero) out to a round step past the furthest robot, with its
-  // ticks drawn in every track and numbered once under the rows (the zero tick is buy-and-hold)
+  // one shared scale for every row, from the hold line (zero) out to a round step past the furthest robot: numbered once
+  // in the panel's header and ruled straight down through every row (the solid rule is buy-and-hold, where bars start)
   const vals = hero.chips.map((c) => c.vs).filter(isNum);
   const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals);
   const reach = Math.max(0.5, hi0 - lo0);
@@ -554,13 +549,14 @@ function renderChips() {
   const ticks = [];
   for (let x = lo; x <= hi + 1e-9; x += step) ticks.push(x);
   const tickPct = (x) => (((x - lo) / span) * 100).toFixed(2) + "%";
-  const grid = ticks.map((x) => "linear-gradient(var(--tk), var(--tk)) " + tickPct(x) + " 50% / 1px 10px no-repeat").join(", ");
-  const sc = box.querySelector(".chip-ax .sc");
+  const sc = box.querySelector(".chip-ax .sc"), rule = box.querySelector(".chip-rule .sc");
   if (sc) {
     const fmtT = (x) => (Math.abs(x) < 1e-9 ? "Hold" : (x > 0 ? "+" : MINUS) + fmtNum(Math.abs(x), 0, 1) + "%");
-    setHtml(sc, ticks.map((x) => '<span class="' + (Math.abs(x) < 1e-9 ? "z" : "") + '" style="left:' + tickPct(x) + '">' + fmtT(x) + "</span>").join(""));
+    const end = (x, i) => (i === 0 && ticks.length > 1 ? " first" : i === ticks.length - 1 && ticks.length > 1 ? " last" : "");
+    setHtml(sc, ticks.map((x, i) => '<span class="' + (Math.abs(x) < 1e-9 ? "z" : "") + end(x, i) + '" style="left:' + tickPct(x) + '">' + fmtT(x) + "</span>").join(""));
+    setHtml(rule, ticks.map((x) => '<i class="' + (Math.abs(x) < 1e-9 ? "z" : "") + '" style="left:' + tickPct(x) + '"></i>').join(""));
   }
-  box.title = "Each robot on its own against buy-and-hold: how far its value ends above or below holding. The bright tick is hold.";
+  box.title = "Each robot on its own against buy-and-hold: how far its value ends above or below holding. The solid rule is hold.";
   hero.chips.forEach((c) => {
     const b = box.querySelector('[data-sid="' + c.s.id + '"]');
     if (!b) return;
@@ -568,7 +564,6 @@ function renderChips() {
     const bar = b.querySelector(".cb");
     bar.className = "cb " + dir;
     bar.style.setProperty("--z", zPct);
-    bar.style.setProperty("--grid", grid);
     const w = isNum(c.vs) ? (Math.abs(c.vs) / span) * 100 : 0;
     const fill = bar.querySelector(".fill");
     fill.style.width = w.toFixed(1) + "%";
@@ -640,7 +635,7 @@ function renderFresh() {
 const ov = {};
 function overlayEls() {
   if (ov.ready) return ov;
-  for (const id of ["o-tag-f", "o-tag-h"]) ov[id] = $(id);
+  for (const id of ["o-tag-f", "o-tag-h", "o-gap"]) ov[id] = $(id);
   ov.ready = true;
   return ov;
 }
@@ -664,8 +659,21 @@ function layoutOverlay(v) {
   };
   fill(tf, v.f, fr); fill(th, v.h, hr);
   tf.dataset.c = direction(v.f - v.h, 2);
-  const ly = Math.max(A.footF.y, A.footH.y) + (stacked ? 10 : 16);
+  const ly = Math.max(A.footF.y, A.footH.y) + (stacked ? 8 : 18);
   at(tf, A.footF.x, ly); at(th, A.footH.x, ly);
+  // the gap's dollar size, on the slice of the fund tower that is the gap (the coral glass, or the green top)
+  const g = o["o-gap"], G = A.gap, dv = v.f - v.h;
+  const show = !!G && Math.abs(dv) >= 0.5 && !hero.drag;
+  if (g.hidden === show) g.hidden = !show;
+  if (show) {
+    const d = dv > 0 ? "up" : "down";
+    setHtml(g, (dv > 0 ? "+" : MINUS) + esc(money(Math.abs(dv), { dp: 0 })));
+    if (g.className !== "o-gap num " + d) g.className = "o-gap num " + d;
+    const x = Math.min(G.lo.x, G.hi.x), y = (G.lo.y + G.hi.y) / 2;
+    g.style.setProperty("--gh", Math.max(6, Math.abs(G.lo.y - G.hi.y) - 2).toFixed(1) + "px");
+    at(g, x, y);
+  }
+  $("stage").classList.toggle("lead-up", dv > 0);
 }
 
 // ---------- the timeline strip: fund against buy-and-hold over the period, the scrubbed moment, its date ----------
@@ -801,7 +809,7 @@ function layoutHero() {
   const mode = w >= 560 ? "wide" : "stacked";
   // the timeline has its own band under the card now: the bottom padding only holds the name labels
   // the bottom padding holds the value plaques under the plinth
-  const pad = mode === "wide" ? { t: 46, r: 70, b: 96, l: 70 } : { t: 8, r: 64, b: 74, l: 64 };
+  const pad = mode === "wide" ? { t: 44, r: 90, b: 104, l: 90 } : { t: 10, r: 84, b: 66, l: 84 };
   sc.layout(mode, pad, w, h);
   sc.setDomain(hero.dom);
   setBackdrop();

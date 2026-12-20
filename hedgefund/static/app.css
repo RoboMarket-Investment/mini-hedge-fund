@@ -16,6 +16,7 @@
   --accent-soft: rgba(31, 158, 144, 0.16);
   --hold: #8d99a1;
   --hold-line: #c9d3d7;
+  --fund: #3fbcae;               /* the fund: its tower's teal, its line, its swatch */
   --up: #3fcf8e;
   --up-soft: rgba(63, 207, 142, 0.13);
   --down: #ff7a68;
@@ -65,7 +66,7 @@
     --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
     --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
     --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-    --hold: #8f9ca3; --hold-line: #3b4a53; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a; --hero-w: 660;
+    --hold: #8f9ca3; --hold-line: #8a989f; --fund: #2a6d70; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a;
     --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
     --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
     --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -81,7 +82,7 @@
   --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
   --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
   --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-  --hold: #8f9ca3; --hold-line: #3b4a53; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a; --hero-w: 660;
+  --hold: #8f9ca3; --hold-line: #8a989f; --fund: #2a6d70; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a;
   --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
   --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
   --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -179,10 +180,12 @@ a { color: inherit; }
 
 /* ---------- stage: the answer on the left, the plinth on the right; stacked on phones ---------- */
 main { padding-top: 8px; padding-bottom: 0; }
+/* the card: the answer (left, top) and the robots (left, bottom) beside the towers (right); the chart runs the full
+   width underneath with its own header (key, period, replay). It fills the first screen, so no dead band below it. */
 .stage { position: relative; z-index: 1; display: grid;
-  grid-template-columns: minmax(440px, 37%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 0.78fr) auto minmax(0, 0.5fr) auto auto;
-  grid-template-areas: "ctl race" ". race" "hero race" ". race" "chips race" "strip strip";
-  height: clamp(600px, calc(100svh - 140px), 760px);
+  grid-template-columns: minmax(460px, 40%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "hero race" "hero race" "chips race" "bar bar" "strip strip";
+  height: clamp(620px, calc(100svh - 92px), 820px);
   --stage-bg: radial-gradient(60% 70% at 66% 46%, var(--stage-hi) 0%, var(--stage-lo) 58%, var(--stage-end) 100%);
   background: var(--stage-end);
   border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
@@ -190,25 +193,25 @@ main { padding-top: 8px; padding-bottom: 0; }
    own composited layer: it is rasterized once, so its gradient dither never shifts under the still scene */
 .stage::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; will-change: transform; transform: translateZ(0);
   background: radial-gradient(55% 60% at 18% 0%, var(--warm), transparent 70%), var(--stage-bg); }
-.st-ctl { grid-area: ctl; display: flex; align-items: center; gap: 10px; padding: 26px 0 0 28px; position: relative; z-index: 3; }
-.play { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 1px solid var(--line-2); background: var(--card-2); display: grid; place-items: center; cursor: pointer; color: var(--text); padding: 0 0 0 2px; }
-.play:hover { background: var(--raised); }
+.play { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 1px solid var(--line-2); background: var(--card-2); display: grid; place-items: center; cursor: pointer; color: var(--text); padding: 0 0 0 2px; transition: background-color 0.2s, border-color 0.2s; }
+.play:hover { background: var(--raised); border-color: var(--text-3); }
 /* live prices: a pulsing dot and the update age beside the period control; amber once it goes stale */
-.fresh { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 14px; font-weight: 650; color: var(--accent-ink); white-space: nowrap; }
+.fresh { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 14px; font-weight: 500; color: var(--accent-ink); white-space: nowrap; }
 .fresh .livedot { animation: pulse 2s var(--ease) infinite; color: var(--accent-ink); }
-.fresh .ago { color: var(--text-2); font-weight: 560; }
+.fresh .ago { color: var(--text-2); font-weight: 400; }
 .fresh.stale, .fresh.stale .ago { color: var(--warn); }
 .fresh.stale .livedot { background: var(--warn); color: var(--warn); }
 
-.hero { grid-area: hero; padding: 0 12px 0 30px; position: relative; z-index: 2; transition: opacity 0.18s; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.h-num { display: flex; align-items: baseline; font-size: clamp(84px, 10.4vw, 152px); font-weight: var(--hero-w, 740); letter-spacing: -0.045em; line-height: 0.9; white-space: nowrap; }
-.h-num .sgn { font-weight: 640; margin-right: -0.04em; }
-.h-num small { font-size: 0.42em; font-weight: 640; letter-spacing: -0.02em; margin-left: 0.06em; cursor: help; }
-.h-num .wait { font-size: 0.36em; color: var(--text-2); letter-spacing: -0.02em; font-weight: 680; }
-.h-verb { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 21px; font-weight: 680; letter-spacing: -0.01em; white-space: nowrap; }
-.h-verb .arw { width: 17px; height: 17px; }
+/* type: one semibold weight for figures, regular for words; size, not weight, makes the hierarchy */
+.hero { grid-area: hero; align-self: center; padding: 8px 12px 24px 34px; position: relative; z-index: 2; transition: opacity 0.18s; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.h-num { display: flex; align-items: baseline; font-size: clamp(88px, 11.4vw, 168px); font-weight: 600; letter-spacing: -0.05em; line-height: 0.86; white-space: nowrap; }
+.h-num .sgn { font-weight: 400; margin-right: -0.02em; }
+.h-num small { font-size: 0.36em; font-weight: 500; letter-spacing: -0.02em; margin-left: 0.08em; cursor: help; }
+.h-num .wait { font-size: 0.36em; color: var(--text-2); letter-spacing: -0.02em; font-weight: 500; }
+.h-verb { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
+.h-verb .arw { width: 15px; height: 15px; }
 /* the moment shown, named once: "on 18 Dec" while looking back, or the robot shown alone */
-.h-verb .wh { margin-left: 2px; padding: 0 10px; height: 28px; display: inline-flex; align-items: center; border-radius: var(--r-pill); font-size: 15px; font-weight: 650; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.h-verb .wh { margin-left: 2px; padding: 0 10px; height: 28px; display: inline-flex; align-items: center; border-radius: var(--r-pill); font-size: 14px; font-weight: 500; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .hero.solo .h-verb .wh { color: var(--accent-ink); }
 .hero.down .h-num, .hero.down .h-verb { color: var(--down); }
 .hero.down .h-num { color: var(--down-hero, var(--down)); }
@@ -216,50 +219,56 @@ main { padding-top: 8px; padding-bottom: 0; }
 .hero.flat .h-num, .hero.flat .h-verb { color: var(--text); }
 .h-usd { display: grid; gap: 8px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); max-width: 380px; align-self: stretch; }
 .h-usd .mr { display: grid; grid-template-columns: 34px minmax(112px, max-content) auto; align-items: center; column-gap: 12px; }
-.h-usd .lb { font-size: 14px; font-weight: 650; color: var(--text-2); }
-.h-usd .mv { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.h-usd .lb { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.h-usd .mv { font-size: 26px; font-weight: 600; letter-spacing: -0.025em; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .h-usd .h .mv { color: color-mix(in srgb, var(--text) 78%, transparent); }
 .h-usd .vs { display: none; }
-.h-usd .pc { justify-self: start; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 8px; border-radius: 8px; font-style: normal; font-size: 13.5px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
+.h-usd .pc { justify-self: start; display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 13.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
 .h-usd .pc .arw { width: 10px; height: 10px; }
-.h-usd .pc.up { background: var(--up-soft); } .h-usd .pc.down { background: var(--down-soft); } .h-usd .pc.flat { background: var(--tile); }
 .hero.waiting .h-usd { border-top: 0; }
 /* the towers' plaques carry Fund and Hold when the scene runs; the ledger stays for the no-scene case */
 .stage.has-scene .h-usd { display: none; }
 
-/* robot chips: the Blender icon in its own lit well, the name, a signed bar from the hold line on a ruled track, the gap
-   in %; one scale under the rows numbers the ticks (zero is buy-and-hold). Hover shows that robot alone. */
-.chips { grid-area: chips; display: flex; flex-direction: column; gap: 8px; padding: 0 28px 4px 28px; position: relative; z-index: 3; max-width: 520px; --tk: color-mix(in srgb, var(--text) 22%, transparent); }
-.chip { display: grid; grid-template-columns: 48px minmax(0, 1fr) 132px 70px; align-items: center; gap: 14px; height: 62px; padding: 0 16px 0 7px; white-space: nowrap; border-radius: 18px; border: 1px solid var(--line-2); text-align: left;
-  background: color-mix(in srgb, var(--card-2) 86%, transparent); cursor: pointer; font-size: 14.5px; font-weight: 650; color: var(--text); transition: border-color 0.2s, background-color 0.2s, transform 0.2s var(--ease), opacity 0.2s; }
-.chip:hover:not(:disabled) { border-color: var(--text-3); transform: translateY(-1px); }
-.chip[aria-pressed="true"] { border-color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 16%, var(--card-2)); box-shadow: 0 0 0 1px var(--accent-ink) inset; }
+/* the robots: one panel, a header that numbers the scale, rules straight down through every row (the solid one is
+   buy-and-hold, where every bar starts), then a row per robot: its Blender icon in a lit well, its name, its bar, its
+   gap in %. Hover shows that robot alone in the towers. */
+.chips { grid-area: chips; position: relative; z-index: 3; display: flex; flex-direction: column; margin: 0 0 30px 28px; max-width: 500px; padding: 0 0 6px;
+  border-radius: 20px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card-2) 72%, transparent); --cols: 46px minmax(0, 1fr) 150px 74px; --px: 18px 0 10px; }
+.chip-ax { display: grid; grid-template-columns: var(--cols); column-gap: 14px; padding: 0 18px 0 10px; height: 34px; }
+.chip-ax .sc { grid-column: 3; position: relative; font-size: 11px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chip-ax .sc span { position: absolute; bottom: 4px; translate: -50% 0; white-space: nowrap; line-height: 1; }
+.chip-ax .sc span.z { color: var(--text-2); font-weight: 600; }
+.chip-ax .sc span.first { translate: -15% 0; }
+.chip-ax .sc span.last { translate: -85% 0; }
+.chip-ax .sc span.z { translate: -50% 0; }
+.chip-rule { position: absolute; left: 0; right: 0; top: 32px; bottom: 10px; display: grid; grid-template-columns: var(--cols); column-gap: 14px; padding: 0 18px 0 10px; pointer-events: none; }
+.chip-rule .sc { grid-column: 3; position: relative; }
+.chip-rule .sc i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--text) 16%, transparent); }
+.chip-rule .sc i.z { border-left: 1.5px solid color-mix(in srgb, var(--hold-line) 80%, transparent); margin-left: -0.75px; }
+.chip { display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: 14px; height: 64px; margin: 0 4px; padding: 0 14px 0 6px; white-space: nowrap; border-radius: 14px; border: 0; text-align: left; position: relative;
+  background: transparent; cursor: pointer; font-size: 14.5px; font-weight: 500; color: var(--text); transition: background-color 0.2s, opacity 0.2s; }
+.chip + .chip::before { content: ""; position: absolute; left: 62px; right: 10px; top: 0; height: 1px; background: color-mix(in srgb, var(--line) 90%, transparent); pointer-events: none; }
+.chip:hover + .chip::before, .chip + .chip:hover::before, .chip[aria-pressed="true"] + .chip::before, .chip + .chip[aria-pressed="true"]::before { opacity: 0; }
+.chip:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 1px var(--accent-ink) inset; }
 .chip:disabled { opacity: 0.5; cursor: default; }
-/* the well: a small lit tile, so the slate clay reads against the card instead of sinking into it */
-.chip .well { width: 48px; height: 48px; border-radius: 13px; overflow: hidden; display: block; position: relative;
-  background: radial-gradient(100% 85% at 35% 15%, #3b4649, #1f2526 78%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
-.chip .well .ico { width: 48px; height: 48px; display: block; }
-:root[data-theme="light"] .chip .well { background: radial-gradient(120% 90% at 50% 0%, #ffffff, #e6eded 82%); box-shadow: inset 0 0 0 1px #d6dfdf; }
+/* the well: a small lit tile, the clay icon filling it, so its teal part reads at this size */
+.chip .well { width: 46px; height: 46px; border-radius: 13px; overflow: hidden; display: block; position: relative;
+  background: radial-gradient(90% 70% at 50% 18%, #56676a, #2c3537 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 12px -8px rgba(0, 0, 0, 0.7); }
+.chip .well .ico { width: 46px; height: 46px; display: block; filter: brightness(1.14) contrast(1.12) saturate(1.15); }
+:root[data-theme="light"] .chip .well { background: radial-gradient(120% 90% at 50% 0%, #ffffff, #e3ebeb 82%); box-shadow: inset 0 0 0 1px #d6dfdf, 0 4px 10px -8px rgba(15, 40, 40, 0.4); }
 :root[data-theme="light"] .chip .ico { filter: saturate(1.2) contrast(1.05); }
 @media (prefers-color-scheme: light) {
-  :root:where(:not([data-theme="dark"])) .chip .well { background: radial-gradient(120% 90% at 50% 0%, #ffffff, #e6eded 82%); box-shadow: inset 0 0 0 1px #d6dfdf; }
+  :root:where(:not([data-theme="dark"])) .chip .well { background: radial-gradient(120% 90% at 50% 0%, #ffffff, #e3ebeb 82%); box-shadow: inset 0 0 0 1px #d6dfdf, 0 4px 10px -8px rgba(15, 40, 40, 0.4); }
   :root:where(:not([data-theme="dark"])) .chip .ico { filter: saturate(1.2) contrast(1.05); } }
 .chip .cn .s { display: none; }
-/* the bar: a ruled track (one tick per scale step), the hold line (zero) brighter, the robot's signed fill growing from it */
-.chip .cb { position: relative; height: 22px; --z: 50%; background: var(--grid, none); }
-.chip .cb::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--line-2); }
-.chip .cb::after { content: ""; position: absolute; left: var(--z); top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--hold-line); opacity: 0.85; }
-.chip .cb .fill { position: absolute; top: 6px; bottom: 6px; min-width: 6px; border-radius: 3px; background: var(--text-3); }
-.chip .cb.down .fill { background: var(--down); border-radius: 3px 0 0 3px; } .chip .cb.up .fill { background: var(--up); border-radius: 0 3px 3px 0; }
-.chip .cv { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 3px; font-size: 16px; font-weight: 720; letter-spacing: -0.01em; }
-.chip .cv .arw { width: 11px; height: 11px; align-self: center; }
-.chip .cv small { font-size: 12px; font-weight: 680; margin-left: -1px; }
-/* the scale, once, under the rows: aligned to the bar column, zero named Hold */
-.chip-ax { display: grid; grid-template-columns: 48px minmax(0, 1fr) 132px 70px; gap: 14px; padding: 0 16px 0 7px; height: 18px; margin-top: -1px; }
-.chip-ax .sc { grid-column: 3; position: relative; font-size: 11.5px; font-weight: 650; color: var(--text-3); line-height: 18px; font-variant-numeric: tabular-nums; }
-.chip-ax .sc span { position: absolute; top: 0; translate: -50% 0; white-space: nowrap; }
-.chip-ax .sc span.z { color: var(--text-2); }
-.chip-ax .sc span:last-child:not(:first-child) { translate: -70% 0; }
+/* the bar: the robot's signed fill growing from the hold rule (zero), a round outer end, flush at the rule */
+.chip .cb { position: relative; height: 22px; --z: 50%; }
+.chip .cb .fill { position: absolute; top: 6px; bottom: 6px; min-width: 4px; border-radius: 5px; background: var(--text-3); }
+.chip .cb.down .fill { background: var(--down); border-radius: 5px 0 0 5px; } .chip .cb.up .fill { background: var(--up); border-radius: 0 5px 5px 0; }
+.chip .cv { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 3px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.chip .cv .arw { width: 10px; height: 10px; align-self: center; }
+.chip .cv small { font-size: 12px; font-weight: 500; margin-left: -1px; }
 /* while the towers look back, the robots stay readable */
 .stage.scrubbing .chip { opacity: 0.72; }
 
@@ -274,57 +283,73 @@ main { padding-top: 8px; padding-bottom: 0; }
 /* overlay over the scene at projected points: one value plaque under each tower */
 .ov { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .ov > * { position: absolute; left: 0; top: 0; will-change: transform; }
-.o-tag { translate: -50% 0; display: grid; justify-items: center; row-gap: 3px; white-space: nowrap; line-height: 1; }
-.o-tag .pl-n { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 680; color: var(--text-2); }
-.o-tag .sw { width: 12px; height: 12px; border-radius: 4px; background: var(--hold-line); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
-.o-tag.f .sw { background: var(--text); }
-.o-tag.f[data-c="down"] .sw { background: var(--down); } .o-tag.f[data-c="up"] .sw { background: var(--up); }
-.o-tag .pl-v { font-size: 25px; font-weight: 720; letter-spacing: -0.025em; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 4px; }
-.o-tag.h .pl-v { color: color-mix(in srgb, var(--text) 80%, transparent); }
-.o-tag .pc { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 7px; font-style: normal; font-size: 12.5px; font-weight: 700; margin-top: 3px; }
-.o-tag .pc .arw { width: 10px; height: 10px; }
-.o-tag .pc.up { background: var(--up-soft); color: var(--up); } .o-tag .pc.down { background: var(--down-soft); color: var(--down); } .o-tag .pc.flat { background: var(--tile); color: var(--text-2); }
+.o-tag { translate: -50% 0; display: grid; justify-items: center; row-gap: 2px; white-space: nowrap; line-height: 1; }
+.o-tag .pl-n { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+/* the swatch is the tower's own clay and its line's colour: teal fund, porcelain hold */
+.o-tag .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--hold-line); }
+.o-tag.f .sw { background: var(--fund); }
+.o-tag .pl-v { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 6px; }
+.o-tag.h .pl-v { color: color-mix(in srgb, var(--text) 82%, transparent); }
+/* each side's own return, quiet: the coloured figure on this card is the gap, not these */
+.o-tag .pc { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--text-3); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.o-tag .pc .arw { width: 9px; height: 9px; }
+/* the gap, labelled on the glass slice it is: its dollar size, in the verdict colour, beside the fund tower */
+.o-gap { translate: calc(-100% - 12px) -50%; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--down); font-variant-numeric: tabular-nums; }
+.o-gap::after { content: ""; width: 7px; height: var(--gh, 12px); border: 1.5px solid currentColor; border-left: 0; border-radius: 0 3px 3px 0; opacity: 0.8; }
+.o-gap.up { color: var(--up); }
 
-/* the timeline strip: one band across the whole card under both columns; fund (coloured by the verdict) against
-   buy-and-hold (grey), the space between them shaded by who leads, round % levels with their figures on the right */
-.scrub { grid-area: strip; position: relative; z-index: 4; margin: 18px 28px 0; padding: 16px 0 18px; border-top: 1px solid var(--line); cursor: ew-resize; touch-action: none; }
-.sc-plot { position: relative; height: 112px; margin-right: 52px; }
-.sc-svg { display: block; width: 100%; height: 112px; overflow: visible; }
+/* the chart's header: its key on the left (the two lines and the shaded gap), period and replay on the right */
+.st-bar { grid-area: bar; position: relative; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 0 28px; padding: 14px 0 0; border-top: 1px solid var(--line); }
+.lg-row { display: flex; align-items: center; gap: 18px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.lg { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.lg i { width: 16px; height: 3px; border-radius: 2px; background: var(--hold-line); }
+.lg.f i { background: var(--fund); }
+.lg.g i { height: 10px; width: 12px; border-radius: 3px; background: color-mix(in srgb, var(--down) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--down) 55%, transparent); }
+.stage.lead-up .lg.g i { background: color-mix(in srgb, var(--up) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 55%, transparent); }
+.st-bar .seg button { height: 28px; padding: 0 13px; font-size: 12.5px; }
+
+/* the timeline strip: one band across the whole card under both columns; fund (teal) against buy-and-hold (porcelain),
+   the space between them shaded by who leads, round % levels with their figures on the right */
+.scrub { grid-area: strip; position: relative; z-index: 5; margin: 0 28px; padding: 42px 0 16px; cursor: ew-resize; touch-action: none; }
+.sc-plot { position: relative; height: 136px; margin-right: 48px; }
+.sc-svg { display: block; width: 100%; height: 136px; overflow: visible; }
 .sc-svg .tk { stroke: color-mix(in srgb, var(--text) 5%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.sc-svg .gl { stroke: color-mix(in srgb, var(--text) 9%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sc-svg .gl { stroke: color-mix(in srgb, var(--text) 8%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .sc-svg .zr { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; opacity: 0.9; }
-.sc-svg polygon.down { fill: var(--down); fill-opacity: 0.13; }
-.sc-svg polygon.up { fill: var(--up); fill-opacity: 0.13; }
-.sc-svg .fl { fill: none; stroke: var(--text); stroke-width: 2.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
-.sc-svg .fl.down { stroke: var(--down); } .sc-svg .fl.up { stroke: var(--up); }
-.sc-svg .hl { fill: none; stroke: var(--hold-line); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: 0.85; }
+.sc-svg polygon.down { fill: var(--down); fill-opacity: 0.16; }
+.sc-svg polygon.up { fill: var(--up); fill-opacity: 0.16; }
+.sc-svg .fl { fill: none; stroke: var(--fund); stroke-width: 2.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.sc-svg .hl { fill: none; stroke: var(--hold-line); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: 0.9; }
 .sc-svg .fut { opacity: 0.25; } .sc-svg .fut polygon { display: none; }
-.sc-ax { position: absolute; left: calc(100% + 12px); top: 0; bottom: 0; width: 44px; pointer-events: none; font-size: 11.5px; font-weight: 650; color: var(--text-3); }
+.sc-ax { position: absolute; left: calc(100% + 12px); top: 0; bottom: 0; width: 40px; pointer-events: none; font-size: 11px; font-weight: 500; color: var(--text-3); }
 .sc-ax span { position: absolute; left: 0; translate: 0 -50%; white-space: nowrap; }
 .sc-ax span.z { color: var(--text-2); }
-.sc-cur { position: absolute; left: 0; top: -6px; width: 0; height: 124px; pointer-events: none; }
+.sc-cur { position: absolute; left: 0; top: -6px; width: 0; height: 148px; pointer-events: none; }
 .sc-cur::before { content: ""; position: absolute; left: -0.5px; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: 0.8; }
-.sc-dot, .sc-hdot { position: absolute; left: -4.5px; top: 6px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--text); color: var(--text);
+.sc-dot, .sc-hdot { position: absolute; left: -4.5px; top: 6px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--fund); color: var(--fund);
   box-shadow: 0 0 0 2px var(--card), 0 0 0 4px color-mix(in srgb, currentColor 28%, transparent); }
 .sc-hdot { background: var(--hold-line); color: var(--hold-line); }
-.sc-cur.down .sc-dot { background: var(--down); color: var(--down); } .sc-cur.up .sc-dot { background: var(--up); color: var(--up); }
 /* the gap between the two dots: the timeline's own small bracket */
 .sc-gap { position: absolute; left: 7px; top: 6px; width: 6px; height: 0; border: 2px solid var(--text-3); border-left: 0; border-radius: 0 3px 3px 0; opacity: 0; }
 .sc-cur.down .sc-gap { border-color: var(--down); } .sc-cur.up .sc-gap { border-color: var(--up); }
 .stage.scrubbing .sc-gap { opacity: 1; }
-/* at rest the cursor is the "now" end: its dot breathes so the live end reads as live */
-.scrub.at-end .sc-cur::before { opacity: 0; }
+/* at rest the cursor is the "now" end: a faint dashed rule with a grip on top says it can be pulled back; its dot breathes */
+.scrub.at-end .sc-cur::before { background: none; border-left: 1px dashed color-mix(in srgb, var(--text) 30%, transparent); opacity: 1; }
 .scrub.at-end .sc-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; color: inherit; animation: pulse 2.2s var(--ease) infinite; }
+.sc-cur .grip { display: none; position: absolute; left: -13px; top: -14px; width: 26px; height: 16px; padding: 3px 5px; border-radius: 8px; color: var(--text-2);
+  background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 4px 10px -4px rgba(0, 0, 0, 0.5); }
+.scrub.at-end .sc-cur .grip { display: block; }
 /* the moment pointed at: date, fund and hold, pinned above the lines and kept inside the card */
-.sc-flag { position: absolute; left: 0; bottom: calc(100% + 12px); height: 30px; padding: 0 11px; border-radius: 9px; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; pointer-events: none;
-  font-size: 13px; font-weight: 700; color: var(--text); background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 12px 24px -12px rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity 0.12s; }
+/* it rides in its own lane between the chart's header and the plot, so it never covers the controls or the lines */
+.sc-flag { position: absolute; left: 0; bottom: calc(100% + 10px); height: 30px; padding: 0 11px; border-radius: 9px; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; pointer-events: none;
+  font-size: 13px; font-weight: 500; color: var(--text); background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 12px 24px -12px rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity 0.12s; z-index: 2; }
 .sc-flag.on { opacity: 1; }
-.sc-flag .k { display: inline-flex; align-items: center; gap: 6px; font-weight: 680; color: var(--text-2); }
+.sc-flag .k { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--text-2); }
 .sc-flag .k i { width: 12px; height: 3px; border-radius: 2px; background: var(--hold-line); }
-.sc-flag .k.f i { background: var(--text); } .sc-flag.down .k.f i { background: var(--down); } .sc-flag.up .k.f i { background: var(--up); }
-.sc-flag .k b { color: var(--text); font-weight: 720; }
-.sc-ends { display: flex; justify-content: space-between; margin: 8px 52px 0 0; font-size: 12px; font-weight: 650; color: var(--text-3); }
-.sc-ends .r { color: var(--accent-ink); }
+.sc-flag .k.f i { background: var(--fund); }
+.sc-flag .k b { color: var(--text); font-weight: 600; }
+.sc-ends { display: flex; justify-content: space-between; margin: 10px 48px 0 0; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.sc-ends .r { color: var(--text-2); }
 .fresh .livedot, .mode.st-live .dot { animation: pulse 2s var(--ease) infinite; }
 .vchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); font-size: 13.5px; font-weight: 680; white-space: nowrap; }
 .vchip .arw { width: 12px; height: 12px; }
@@ -674,13 +699,13 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 
 @media (prefers-color-scheme: light) {
   :root:where(:not([data-theme="dark"])) .sc-svg .tk { stroke: rgba(20, 40, 45, 0.1); }
-  :root:where(:not([data-theme="dark"])) .sc-svg polygon { fill-opacity: 0.06; }
+  :root:where(:not([data-theme="dark"])) .sc-svg polygon { fill-opacity: 0.1; }
   :root:where(:not([data-theme="dark"])) .tile.float::before { background: radial-gradient(closest-side, rgba(20, 50, 50, 0.22), transparent); }
   :root:where(:not([data-theme="dark"])) .topbar.scrolled { box-shadow: 0 8px 18px -14px rgba(20, 40, 40, 0.25); }
   :root:where(:not([data-theme="dark"])) .lift:hover, :root:where(:not([data-theme="dark"])) .lift:focus-within { box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 18px 32px -14px rgba(16, 40, 40, 0.22), inset 0 -2px 0 color-mix(in srgb, var(--accent-ink) 30%, transparent); }
 }
 :root[data-theme="light"] .sc-svg .tk { stroke: rgba(20, 40, 45, 0.1); }
-:root[data-theme="light"] .sc-svg polygon { fill-opacity: 0.06; }
+:root[data-theme="light"] .sc-svg polygon { fill-opacity: 0.1; }
 :root[data-theme="light"] .tile.float::before { background: radial-gradient(closest-side, rgba(20, 50, 50, 0.22), transparent); }
 :root[data-theme="light"] .topbar.scrolled { box-shadow: 0 8px 18px -14px rgba(20, 40, 40, 0.25); }
 :root[data-theme="light"] .lift:hover, :root[data-theme="light"] .lift:focus-within { box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 18px 32px -14px rgba(16, 40, 40, 0.22), inset 0 -2px 0 color-mix(in srgb, var(--accent-ink) 30%, transparent); }
@@ -710,15 +735,13 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ring { from { stroke-dashoffset: 44; } }
 
-/* the hero timeline at rest: a grip under the live end says it can be pulled back */
-.sc-cur .grip { display: none; }
 
 /* the sticky bar compacts once the page scrolls: the mark stays, the name steps aside for the compact verdict */
 .brand .bname { transition: opacity 0.2s, max-width 0.25s var(--ease); max-width: 200px; overflow: hidden; }
 .topbar.scrolled .brand .bname { opacity: 0; max-width: 0; }
 
 @media (max-width: 1080px) {
-  .stage { grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); }
+  .stage { grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); }
   .h-num { font-size: clamp(64px, 7.6vw, 96px); }
 
   .mkts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -726,13 +749,14 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 /* phones: a bottom tab bar over the four sections (icons, the section names are their labels for assistive tech) */
 .tabbar { display: none; }
 @media (max-width: 640px) {
-  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; align-items: center; height: calc(58px + env(safe-area-inset-bottom)); padding: 0 18px env(safe-area-inset-bottom);
-    background: color-mix(in srgb, var(--page) 86%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--line); }
-  .tabbar a { width: 56px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: var(--text-3); position: relative; }
-  .tabbar a svg { width: 23px; height: 23px; }
+  /* the tab bar: a labelled icon per section, the current one on a soft pill (as Revolut and Crypto.com) */
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; align-items: center; height: calc(56px + env(safe-area-inset-bottom)); padding: 0 10px env(safe-area-inset-bottom);
+    background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--line); }
+  .tabbar a { flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-3); text-decoration: none; font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; position: relative; }
+  .tabbar a svg { width: 20px; height: 20px; padding: 3px 14px; box-sizing: content-box; border-radius: 999px; transition: background-color 0.2s; }
   .tabbar a[aria-current="true"] { color: var(--text); }
-  .tabbar a[aria-current="true"]::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent-ink); }
-  body { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .tabbar a[aria-current="true"] svg { background: color-mix(in srgb, var(--fund) 20%, transparent); color: var(--fund); }
+  body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .wrap { padding: 0 12px; }
   .topbar .wrap { height: 56px; gap: 8px; }
@@ -742,47 +766,55 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .mini-verdict span { display: none; }
   html { scroll-padding-top: 70px; }
   main { padding-top: 4px; }
-  /* the first screen: controls, the number, what it means, the money (with each side's return), a compact pair of
-     towers, their timeline, then the robots */
+  /* the first screen, in one viewport above the tab bar: the number and what it means, a compact pair of towers with
+     their plaques, the chart with its controls, then the robots */
   .stage { display: flex; flex-direction: column; height: auto; border-radius: 22px;
-    --stage-bg: radial-gradient(90% 60% at 50% 60%, var(--stage-hi) 0%, var(--stage-lo) 62%, var(--stage-end) 100%); }
-  .st-ctl { order: 1; padding: 12px 12px 0; }
-  .st-ctl .play { margin-left: auto; }
-  .seg button { height: 30px; padding: 0 14px; }
-  .play { width: 36px; height: 36px; }
-  .hero { order: 2; align-self: stretch; align-items: center; text-align: center; padding: 10px 14px 0; }
-  .h-num { font-size: 66px; }
-  .h-verb { margin-top: 8px; font-size: 17px; }
-  .h-verb .arw { width: 14px; height: 14px; }
+    --stage-bg: radial-gradient(90% 60% at 50% 40%, var(--stage-hi) 0%, var(--stage-lo) 62%, var(--stage-end) 100%); }
+  .play { width: 30px; height: 30px; }
+  .stage { min-height: calc(100svh - 132px - env(safe-area-inset-bottom)); }
+  .hero { order: 1; align-self: stretch; align-items: center; text-align: center; padding: 22px 14px 0; }
+  .h-num { font-size: 64px; letter-spacing: -0.045em; }
+  .h-verb { margin-top: 8px; font-size: 16px; }
+  .h-verb .arw { width: 13px; height: 13px; }
   .h-verb .wh { height: 24px; font-size: 13px; padding: 0 8px; }
   .fresh { margin-top: 8px; font-size: 13px; }
   .h-usd { display: flex; justify-content: center; flex-wrap: wrap; margin-top: 12px; padding-top: 0; border-top: 0; gap: 4px 14px; max-width: none; }
   .h-usd .mr { display: inline-flex; align-items: center; gap: 6px; }
   .h-usd .lb { font-size: 13px; }
   .h-usd .mv, .h-usd .h .mv { font-size: 18px; }
-  .h-usd .pc { height: 21px; padding: 0 6px; font-size: 12px; }
+  .h-usd .pc { font-size: 12px; }
   /* the towers with their two plaques: the Fund and Hold ledger as two aligned columns */
-  .race { order: 3; flex: none; height: 262px; min-height: 0; margin-top: 2px; }
+  .race { order: 2; flex: 1 0 224px; height: auto; min-height: 224px; margin-top: 2px; }
   .o-tag .pl-n { font-size: 12px; gap: 6px; }
-  .o-tag .sw { width: 10px; height: 10px; border-radius: 3px; }
-  .o-tag .pl-v { font-size: 20px; margin-top: 2px; }
-  .o-tag .pc { height: 20px; font-size: 11.5px; padding: 0 6px; margin-top: 2px; }
-  .scrub { order: 4; margin: 4px 16px 0; padding: 12px 0 10px; }
+  .o-tag .sw { width: 9px; height: 9px; border-radius: 3px; }
+  .o-tag .pl-v { font-size: 19px; margin-top: 3px; }
+  .o-tag .pc { font-size: 11.5px; margin-top: 3px; }
+  .o-gap { font-size: 12.5px; gap: 6px; translate: calc(-100% - 8px) -50%; }
+  /* the chart's header: the period and replay (the key is the plaques' swatches right above it) */
+  .st-bar { order: 3; margin: 4px 16px 0; padding: 10px 0 0; }
+  .lg-row { display: none; }
+  .st-bar .seg { order: -1; }
+  /* no lane for the tooltip on a phone: while a finger scrubs, it covers the period controls instead */
+  .scrub { order: 4; margin: 0 16px; padding: 24px 0 6px; }
+  .sc-flag { bottom: calc(100% + 14px); }
   .sc-plot, .sc-svg { height: 84px; }
-  .sc-plot { margin-right: 38px; }
-  .sc-ax { left: calc(100% + 8px); width: 32px; font-size: 11px; }
+  .sc-plot { margin-right: 34px; }
+  .sc-ax { left: calc(100% + 8px); width: 28px; font-size: 10.5px; }
   .sc-cur { height: 96px; }
   .sc-dot, .sc-hdot { width: 7px; height: 7px; left: -3.5px; margin-top: -3.5px; box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, currentColor 28%, transparent); }
-  .sc-ends { margin: 6px 38px 0 0; font-size: 11.5px; }
+  .sc-cur .grip { left: -11px; top: -12px; width: 22px; height: 14px; padding: 2px 4px; }
+  .sc-ends { display: none; }
   .sc-flag { height: 26px; font-size: 12px; gap: 8px; padding: 0 8px; }
-  /* the robots: under the timeline, short names */
-  .chips { order: 5; padding: 12px 12px 14px; gap: 6px; max-width: none; }
-  .chip, .chip-ax { grid-template-columns: 40px minmax(0, 1fr) 112px 62px; gap: 10px; padding: 0 12px 0 5px; }
-  .chip { height: 50px; font-size: 14.5px; border-radius: 15px; }
+  /* the robots: one panel under the timeline, short names */
+  .chips { order: 5; margin: 6px 12px 12px; max-width: none; padding-bottom: 4px; --cols: 36px minmax(0, 1fr) 116px 60px; }
+  .chip-ax, .chip-rule { column-gap: 10px; padding: 0 12px 0 8px; }
+  .chip-ax { height: 28px; }
+  .chip-rule { top: 26px; bottom: 8px; }
+  .chip { column-gap: 10px; height: 48px; padding: 0 8px 0 4px; font-size: 14px; border-radius: 12px; }
   .chip .cn .s { display: inline; } .chip .cn .l { display: none; }
-  .chip .well, .chip .well .ico { width: 40px; height: 40px; border-radius: 11px; }
-  .chip .cv { font-size: 15px; }
-  .chip-ax .sc { font-size: 11px; }
+  .chip .well, .chip .well .ico { width: 36px; height: 36px; border-radius: 10px; }
+  .chip .cv { font-size: 14.5px; }
+  .chip-ax .sc { font-size: 10.5px; }
   .sec { padding-top: 84px; }
   .strat { grid-template-columns: 60px minmax(0, 1fr); gap: 12px 12px; padding: 14px 14px 12px; }
   .strat-main { display: contents; }
