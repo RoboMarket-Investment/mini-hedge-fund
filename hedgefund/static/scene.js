@@ -40,18 +40,18 @@ const PALETTES = {
   dark: {
     // R09: towers in clay, the plinth one step down the ramp (clay_dark, the engraved-panel slate) so the
     // towers stay the subject, the leader's cap in the one matte teal; rim lines on key-facing bevels
-    slab: '#71858a', tower: '#8ea2a5', cap: '#219b97', capRim: 0.55,
-    rim: '#ffffff', edge: '#cfe0e2', edgeA: 0, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0,
+    slab: '#5e7075', tower: '#8ea2a5', cap: '#219b97', capRim: 0.55, lose: '#a6857f', dim: 0.9,
+    rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
     ghost: '#c3d0d2', ghostA: 0.62,
-    contact: 0.1, ground: 0.2, ao: 0.07, seamA: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
+    contact: 0.26, ground: 0.34, ao: 0.12, seamA: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
   light: {
     // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
-    slab: '#f4f6f6', tower: '#f4f6f6', cap: '#1f5a5e', capRim: 0,
-    rim: '#ffffff', edge: '#97a2a4', edgeA: 1, slabEdgeA: 1, hull: '#97a2a4', lineA: 1, linePx: 1.3,
+    slab: '#f4f6f6', tower: '#eef3f3', cap: '#1f5a5e', capRim: 0, lose: '#efd9d5', dim: 0.97,
+    rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#dfe8ec',
     ghost: '#5d7173', ghostA: 0.75,
-    contact: 0.05, ground: 0.22, ao: 0.03, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
+    contact: 0.16, ground: 0.3, ao: 0.08, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -193,8 +193,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const FS = `
-uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey;
-uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR;
+uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey; uniform vec3 uSideTint;
+uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR, uTopLift, uSideK;
 uniform vec4 uTw[2];   // per tower: x, z, height above the slab top, footprint half-size
 varying vec3 vN; varying vec3 vW;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -223,7 +223,10 @@ void main() {
   float m = max(abs(n.x), max(abs(n.y), abs(n.z)));
   float k = uRim * smoothstep(0.03, 0.35, 1.0 - m) * smoothstep(0.05, 0.3, abs(n.y)) * smoothstep(-0.05, 0.35, dot(n, uKey));
   vec3 alb = mix(uAlb, (uAlb + uRimCol) * 0.5, k);
-  gl_FragColor = vec4(enc(alb * (amb + 0.9 * k + uSun * ndl)), 1.0);
+  // a cool cast on the walls (light theme), and the top face lifted above the lit wall, as in the R09 badge
+  alb = mix(alb, alb * uSideTint, uSideK * side);
+  float top = smoothstep(0.75, 0.98, n.y);
+  gl_FragColor = vec4(enc(alb * (amb + 0.9 * k + uSun * ndl + uTopLift * top)), 1.0);
 }`;
 function clay(hex, pal, rim, extra = {}) {
   const rig = pal.rig;
@@ -233,6 +236,7 @@ function clay(hex, pal, rim, extra = {}) {
       uAlb: { value: new THREE.Color(hex) }, uRimCol: { value: new THREE.Color(pal.rim) }, uKey: { value: rig.key.clone() },
       uAmb: { value: rig.amb }, uSun: { value: rig.sun }, uRim: { value: rig.rim * rim },
       uFloor: { value: -10 }, uAO: { value: 0 }, uShadow: { value: 0 }, uDiscR: { value: 0 },
+      uTopLift: { value: pal.topLift || 0 }, uSideTint: { value: new THREE.Color(pal.sideTint || '#ffffff') }, uSideK: { value: pal.sideTint ? 0.35 : 0 },
       uTw: { value: [new THREE.Vector4(), new THREE.Vector4()] },
       ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
     },
@@ -365,8 +369,15 @@ class Core {
         lvlA: eHi[inner], lvlB: lead[trail === 'fund' ? 0 : 3],
       };
     }
+    // the axis break: the towers start from a cut money axis, so each wears a broken-axis gap low on its
+    // visible faces (left edge, front corner, right edge), the chart convention for "not drawn from zero"
+    const cut = (id) => {
+      const e = this.edges(id, SLAB_T + H_MIN * 0.5);
+      const mid = e[1].y > e[2].y ? e[1] : e[2];
+      return [e[0], mid, e[3]];
+    };
     return {
-      leader, topF, topH, baseF, baseH, gap,
+      leader, topF, topH, baseF, baseH, gap, cuts: [cut('fund'), cut('hold')],
       footF: { x: baseF.x, y: under(baseF.x) }, footH: { x: baseH.x, y: under(baseH.x) },
       slab: { left, right, bottom, top },
       trophy: leader === 'fund' ? topF : leader === 'hold' ? topH : null,
@@ -374,6 +385,25 @@ class Core {
     };
   }
 }
+
+// ------------------------------------------------------------------ the stage light, painted in the canvas
+// The card's radial pool of light (and the warm key from the upper left) is drawn here too, in the card's own
+// coordinates, with a fixed per-pixel dither: the canvas is opaque and only changes when the scene does. A CSS
+// gradient under a transparent canvas is re-dithered by the compositor on every raster, so a still scene shimmered.
+const BG_VS = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const BG_FS = `
+uniform vec2 uOff; uniform float uDpr, uH, uMid;
+uniform vec4 uG; uniform vec4 uW; uniform vec4 uWarm;
+uniform vec3 uHi, uLo, uEnd;
+void main() {
+  vec2 css = vec2(gl_FragCoord.x / uDpr, uH - gl_FragCoord.y / uDpr) + uOff;
+  float t = length((css - uG.xy) / uG.zw);
+  vec3 c = t < uMid ? mix(uHi, uLo, t / uMid) : mix(uLo, uEnd, clamp((t - uMid) / (1.0 - uMid), 0.0, 1.0));
+  float tw = length((css - uW.xy) / uW.zw);
+  c = mix(c, uWarm.rgb, uWarm.a * (1.0 - clamp(tw / 0.7, 0.0, 1.0)));
+  c += (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 // ------------------------------------------------------------------ WebGL renderer
 class GLTowers extends Core {
@@ -389,6 +419,32 @@ class GLTowers extends Core {
     this.scene = new THREE.Scene();
     this.root = null;
     this.hulls = [];
+    this.bg = null;
+  }
+  /** The card's light behind the scene (see BG_FS); null hands the background back to the page. */
+  setBackdrop(b) {
+    if (!b) { if (this.bg) this.bg.on = false; this.dirty = true; return; }
+    if (!this.bg) {
+      const u = {
+        uOff: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uH: { value: 1 }, uMid: { value: 0.58 },
+        uG: { value: new THREE.Vector4() }, uW: { value: new THREE.Vector4() }, uWarm: { value: new THREE.Vector4() },
+        uHi: { value: new THREE.Vector3() }, uLo: { value: new THREE.Vector3() }, uEnd: { value: new THREE.Vector3() },
+      };
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: BG_VS, fragmentShader: BG_FS, uniforms: u, depthTest: false, depthWrite: false }));
+      mesh.frustumCulled = false;
+      const scene = new THREE.Scene();
+      scene.add(mesh);
+      this.bg = { scene, cam: new THREE.Camera(), u, on: false };
+    }
+    const u = this.bg.u;
+    u.uOff.value.set(b.off[0], b.off[1]);
+    u.uDpr.value = this.dpr; u.uH.value = this.size.h; u.uMid.value = b.mid;
+    u.uG.value.set(b.at[0] * b.stage[0], b.at[1] * b.stage[1], b.r[0] * b.stage[0], b.r[1] * b.stage[1]);
+    u.uW.value.set(b.warmAt[0] * b.stage[0], b.warmAt[1] * b.stage[1], b.warmR[0] * b.stage[0], b.warmR[1] * b.stage[1]);
+    u.uWarm.value.set(b.warm[0], b.warm[1], b.warm[2], b.warm[3]);
+    u.uHi.value.set(...b.hi); u.uLo.value.set(...b.lo); u.uEnd.value.set(...b.end);
+    this.bg.on = true;
+    this.dirty = true;
   }
   /** R10 line art: an inverted hull a pixel wider than the mesh, drawn on its back faces in the line colour. */
   addHull(mesh, axes) {
@@ -465,10 +521,10 @@ class GLTowers extends Core {
     // toward the viewer: the plane turns to the iso axes and is longer along FWD)
     const lightTheme = this.theme === 'light';
     const gs = lightTheme
-      ? shadowPlane(D * 1.8, blurTexture(0.56, 0.66, 0.28, 0.09), pal.ground, -1)
+      ? shadowPlane(D * 1.5, blurTexture(0.6, 0.66, 0.3, 0.08), pal.ground, -1)
       : shadowPlane(D * 1.45, blurTexture(0.7, 0.7, 0.35, 0.05), pal.ground, -1);
     if (lightTheme) gs.rotation.z = BASE_YAW * DEG;
-    gs.position.set(lightTheme ? 0.25 * FWD.x : 0, -0.002, lightTheme ? 0.25 * FWD.z : 0);
+    gs.position.set(lightTheme ? 0.14 * FWD.x : 0, -0.002, lightTheme ? 0.14 * FWD.z : 0);
     root.add(gs);
     if (pal.slabEdgeA) {
       // R10: Freestyle outlines the crease where the slab top meets its bevel
@@ -502,7 +558,8 @@ class GLTowers extends Core {
         cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, CBV, 6), pal.edge, pal.lineA));
         cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, 0.0, 6), pal.edge, pal.lineA));
       }
-      else if (pal.seamA) cap.add(this.line(rrLoop(TW + 0.004, TW + 0.004, TR, 0.004, 6), pal.rim, pal.seamA));
+      let seam = null;
+      if (!pal.lineA && pal.seamA) { seam = this.line(rrLoop(TW + 0.004, TW + 0.004, TR, 0.004, 6), pal.rim, pal.seamA); cap.add(seam); }
       const ghost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
         color: pal.ghost, transparent: true, opacity: pal.ghostA, dashSize: 0.05, gapSize: 0.04, depthWrite: false,
       }));
@@ -517,7 +574,7 @@ class GLTowers extends Core {
         body.add(this.line(rrLoop(TW, TW, TR, 0.004, 6), pal.edge, pal.lineA));
       }
       root.add(g);
-      this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, capLine, gh: -1, gyaw: null };
+      this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, capLine, seam, contact, gh: -1, gyaw: null };
     }
     this.built = this.mode + '|' + this.theme;
     this.apply();
@@ -531,9 +588,17 @@ class GLTowers extends Core {
     const leader = (this.leader = this.computeLeader(f, h));
     for (const [id, t] of Object.entries(this.towers)) {
       const top = tops[id] - SLAB_T;
-      t.body.scale.y = Math.max(0.05, top - CAP_H + 0.02);
+      // the body runs up into the cap's lower bevel, so a grey cap meets its tower without a groove (no "lid")
+      t.body.scale.y = Math.max(0.05, top - CAP_H + pal.capBv + 0.004);
       t.cap.position.y = top - CAP_H;
-      if (leader === id) setClay(t.capMat, pal.cap, pal, pal.capRim); else setClay(t.capMat, pal.tower, pal, 1);
+      // the leader wears the teal cap; a trailing fund's top takes a low-saturation coral, so the loser reads
+      // without a word; the trailing tower steps back a little in value
+      const trailing = leader && leader !== id;
+      const capHex = leader === id ? pal.cap : trailing && id === 'fund' ? pal.lose : pal.tower;
+      setClay(t.capMat, capHex, pal, leader === id ? pal.capRim : 1);
+      const bodyHex = '#' + new THREE.Color(pal.tower).multiplyScalar(trailing ? pal.dim : 1).getHexString();
+      t.bodyMat.uniforms.uAlb.value.set(bodyHex);
+      if (t.seam) t.seam.visible = leader === id;
       const other = tops[id === 'fund' ? 'hold' : 'fund'];
       const short = other - tops[id];
       const show = leader && leader !== id && short > 0.02;
@@ -561,7 +626,13 @@ class GLTowers extends Core {
   }
   render() {
     if (!this.dirty || !this.root) return;
-    this.renderer.render(this.scene, this.camera);
+    if (this.bg && this.bg.on) {
+      this.renderer.autoClear = false;
+      this.renderer.clear();
+      this.renderer.render(this.bg.scene, this.bg.cam);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.autoClear = true;
+    } else this.renderer.render(this.scene, this.camera);
     this.dirty = false;
   }
   dispose() { this.renderer.dispose(); this.canvas.remove(); }
@@ -651,6 +722,7 @@ export function createTowers(container, options) {
     },
     setStart() { /* the start level is drawn by the timeline strip now */ },
     setView(yaw, pitch) { T.setView(yaw, pitch || 0); if (T.towers && T.apply) T.apply(); },
+    setBackdrop(b) { if (T.setBackdrop) T.setBackdrop(b); },
     setYaw(deg) { T.setView(deg, T.pitch); },
     anchors() { return T.mode && T.towers ? T.anchors() : null; },
     render() { T.render(); },

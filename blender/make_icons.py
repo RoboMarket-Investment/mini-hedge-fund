@@ -110,10 +110,10 @@ FLAT = 0.45          # flat ambient carried by emission: no occlusion gradient (
 WORLD = 0.165        # small real sky term: a little contact occlusion and the ground shadow
 SUN = 1.42           # key irradiance (W/m2); SUN/pi * cos(-Y face) = 0.385
 SUN_ANGLE = 8.0
-CONTACT = 0.35       # overhead light on the ground only (contact shadow strength)
+CONTACT = 0.45       # overhead light on the ground only (contact shadow strength; r11: crisper under each icon)
 CONTACT_ANGLE = 35.0
 RIM_DIST = 0.026     # rim line width in world units (objects are ~2 units across)
-RIM_EMIT = 0.9       # extra emission on the rim so it reads on faces turned from the key, as in R09
+RIM_EMIT = 1.15      # (r11: brighter, the R09 badge's pale edge) extra emission on the rim so it reads on faces turned from the key, as in R09
 
 # ---- light theme (R10: cook/refs/R10*.png). White clay, thin grey outlines on every edge (Freestyle),
 # deep teal solids for the focal part, each object on a thin white bevelled slab, soft grey contact shadow.
@@ -134,12 +134,13 @@ KEY_DIR_LIGHT = Vector((-0.25, -0.50, 0.83)).normalized()
 # small sky term (WORLD): the white faces are carried by the flat term, so the sky's noisy occlusion
 # stays out of them; the drop shadow comes from the ground-only contact light
 FLAT_LIGHT, WORLD_LIGHT, SUN_LIGHT, SUN_ANGLE_LIGHT = 0.86, 0.06, 0.36, 10.0
-LINE_COLOR = "#97a2a4"       # R10 outline grey
-LINE_PX = 1.15               # outline width in pixels at the 256 px render
+LINE_COLOR = "#7f9395"       # R10 outline grey, a step darker (r11: the light icons held their shape too faintly)
+LINE_PX = 1.7                # outline width in pixels at the 256 px render (shown at 80-128 px: about 0.6-0.8 px)
 LINE_CREASE = 162.0          # Freestyle crease angle: catches bevel steps (22 deg), not smooth curvature (<4 deg)
 SLAB_H = 0.12                # light theme base slab thickness
 LIGHT_CONTACT, LIGHT_CONTACT_ANGLE = 0.5, 50.0  # light theme: wider, offset soft shadow
-SHADOW_GAIN_LIGHT = 0.24     # encode_webp shadow strength on light tiles (dark: 0.5)
+SHADOW_GAIN_LIGHT = 0.32     # encode_webp shadow strength on light tiles
+SHADOW_GAIN_DARK = 0.62      # and on dark cards (r11: was 0.5, a crisper contact shadow)
 LIGHT_LIFT = 0.14            # slab height above the (invisible) ground: sets the drop shadow's spread
 
 
@@ -1999,7 +2000,7 @@ def render_icon(name, args):
     py = shutil.which("python") or shutil.which("python3")
     if py:  # same shadow clean-up and defringe as the WebP frames (encode_webp.clean)
         subprocess.run([py, os.path.join(HERE, "encode_webp.py"), still_dst, still_dst, "--png",
-                        "--shadow-gain", str(SHADOW_GAIN_LIGHT if light() else 0.5)], check=False)
+                        "--shadow-gain", str(SHADOW_GAIN_LIGHT if light() else SHADOW_GAIN_DARK)], check=False)
     if args.still_only or args.no_encode:
         return
     if not py:
@@ -2009,7 +2010,7 @@ def render_icon(name, args):
     fps = max(1, round(24 * n / 48))  # the loop is always 2.0 s: fewer frames play at a lower rate
     ENCODERS.append(subprocess.Popen([py, os.path.join(HERE, "encode_webp.py"), frames_dir, out,
                                       "--quality", str(args.quality), "--fps", str(fps),
-                                      "--shadow-gain", str(SHADOW_GAIN_LIGHT if light() else 0.5)]))
+                                      "--shadow-gain", str(SHADOW_GAIN_LIGHT if light() else SHADOW_GAIN_DARK)]))
 
 
 ENCODERS = []

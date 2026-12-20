@@ -46,25 +46,25 @@
 <main id="main" class="wrap" tabindex="-1">
   <div id="banners" aria-live="polite"></div>
 
-  <section class="stage" id="stage" aria-label="Your strategies versus buy and hold">
+  <section class="stage" id="stage" data-shot="chart" aria-label="Your strategies versus buy and hold">
     <div class="st-ctl">
       <div class="seg range" role="group" aria-label="Period">
-        <button type="button" id="view-replay" aria-pressed="true">7-day replay</button>
-        <button type="button" id="view-live" aria-pressed="false">Since start</button>
+        <button type="button" id="view-replay" aria-pressed="true">7D</button>
+        <button type="button" id="view-live" aria-pressed="false">All</button>
       </div>
       <button type="button" class="play" id="play" aria-label="Replay the period from the start" title="Replay from the start">
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>
       </button>
-      <span class="fresh" id="fresh" hidden></span>
     </div>
     <div class="hero flat" id="hero" data-shot="hero">
-      <div class="h-num num" id="h-num" title="In percentage points: the fund's return minus buy-and-hold's over the period shown"></div>
+      <div class="h-num num" id="h-num" title="How far the fund's value is above or below what buying and holding would be worth now"></div>
       <div class="h-verb" id="h-verb"></div>
+      <span class="fresh" id="fresh" hidden></span>
       <div class="h-usd num" id="h-usd"></div>
       <span class="sr-only" id="verdict-sr" aria-live="polite"></span>
     </div>
     <div class="chips" id="chips" role="group" aria-label="Each robot against buy and hold"></div>
-    <div class="race" id="chart" data-shot="chart" tabindex="0" role="slider" aria-roledescription="time scrubber"
+    <div class="race" id="chart" tabindex="0" role="slider" aria-roledescription="time scrubber"
          aria-label="Fund and buy-and-hold over time. Arrow keys move through time." aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="chart-summary">
       <div class="ov" id="ov" hidden>
         <svg class="o-dim" id="o-dim" aria-hidden="true"></svg>
@@ -73,12 +73,15 @@
         <div class="o-tag f" id="o-tag-f"><i class="sw" aria-hidden="true"></i><span>Fund</span></div>
         <div class="o-tag h" id="o-tag-h"><i class="sw" aria-hidden="true"></i><span>Hold</span></div>
       </div>
-      <div class="scrub" id="scrub" hidden title="Fund against buy-and-hold over the period. Point or drag to look back.">
+    </div>
+    <div class="scrub" id="scrub" hidden title="Fund against buy-and-hold over the period. Point or drag to look back.">
+      <div class="sc-plot">
         <svg class="sc-svg" id="sc-svg" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <i class="sc-cur" id="sc-cur" aria-hidden="true"><i class="sc-hdot"></i><i class="sc-dot"></i><svg class="grip" viewBox="0 0 18 10"><path d="M6 1.5L2.5 5 6 8.5M12 1.5L15.5 5 12 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+        <i class="sc-cur" id="sc-cur" aria-hidden="true"><i class="sc-gap"></i><i class="sc-hdot"></i><i class="sc-dot"></i><svg class="grip" viewBox="0 0 18 10"><path d="M6 1.5L2.5 5 6 8.5M12 1.5L15.5 5 12 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
         <span class="sc-flag num" id="sc-flag" aria-hidden="true"></span>
-        <div class="sc-ends"><span id="sc-t0"></span><span class="r" id="sc-t1">Now</span></div>
+        <span class="sc-end f" id="sc-end-f">Fund</span><span class="sc-end h" id="sc-end-h">Hold</span>
       </div>
+      <div class="sc-ends"><span id="sc-t0"></span><span class="r" id="sc-t1">Now</span></div>
     </div>
     <p class="sr-only" id="chart-summary"></p>
     <p class="sr-only" id="chart-live" aria-live="polite"></p>
@@ -94,16 +97,10 @@
     <div class="card act" id="act-card">
       <div class="act-full" id="act-full">
         <div class="act-h">
-          <div class="seg ico-seg" role="group" aria-label="Trades view" id="act-tabs">
-            <button type="button" data-tab="replay" aria-pressed="false" aria-label="Replay trades" title="Trades from the 7-day replay">
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7M2.6 2.4v2.9h2.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5.2V8l1.9 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <button type="button" data-tab="trades" aria-pressed="true" aria-label="Paper fund trades since start" title="Trades of the paper fund since it started">
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14V2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3.5 2.8h8.2l-1.8 2.6 1.8 2.6H3.5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-            </button>
-            <button type="button" data-tab="log" aria-pressed="false" aria-label="Trade log" title="Every trade as a table, plus the engine log">
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h7.5M6 8h7.5M6 12h7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="3" cy="4" r="1.1" fill="currentColor"/><circle cx="3" cy="8" r="1.1" fill="currentColor"/><circle cx="3" cy="12" r="1.1" fill="currentColor"/></svg>
-            </button>
+          <div class="seg" role="group" aria-label="Trades view" id="act-tabs">
+            <button type="button" data-tab="replay" aria-pressed="false" title="Trades from the 7-day replay">7D</button>
+            <button type="button" data-tab="trades" aria-pressed="true" title="Trades of the paper fund since it started">All</button>
+            <button type="button" data-tab="log" aria-pressed="false" title="Every trade as a table, plus the engine log">Log</button>
           </div>
           <div class="tl-key" id="act-key" aria-hidden="true"></div>
           <span class="spacer"></span>
@@ -131,7 +128,7 @@
       <p class="f-main">Paper money. Not financial advice.</p>
       <p class="f-meta"><span id="footer-src">Kraken, Coinbase, Swissquote prices</span><span id="footer-meta" class="num"></span></p>
     </div>
-    <button type="button" class="btn danger-q" id="reset-btn" title="Wipes the paper fund and starts again. Asks first.">
+    <button type="button" class="btn ghost" id="reset-btn" title="Wipes the paper fund and starts again. Asks first.">
       <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.8v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>Reset
     </button>
   </div>
