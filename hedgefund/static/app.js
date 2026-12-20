@@ -251,7 +251,7 @@ document.addEventListener("error", (e) => {
 /** Warm the image cache with the stills the first screens use, before the data (and the markup) arrives. */
 function preloadIcons() {
   const suffix = isLight() ? "-light" : "";
-  ["trend", "meanrev", "win", "coin-btc-face", "coin-eth-face", "coin-sol-face", "gold-face"].forEach((n) => {
+  ["trend", "meanrev", "coin-btc-face", "coin-eth-face", "coin-sol-face", "gold-face"].forEach((n) => {
     const im = new Image();
     im.decoding = "async";
     im.src = ICONS + n + suffix + ".png";
@@ -497,6 +497,7 @@ function renderHero() {
   heroEl.classList.remove("waiting");
   $("stage").classList.toggle("is-live", d.mode !== "demo");
   $("ov").hidden = !hero.scene;
+  $("stage").classList.toggle("has-scene", !!hero.scene);
   $("scrub").hidden = !hero.pts.length;
   renderFresh();
   if (!hero.anim && !hero.soloTween) display(heroTarget());
@@ -533,21 +534,32 @@ function renderChips() {
   const box = $("chips");
   const ids = hero.chips.map((c) => c.s.id).join(",");
   if (box._ids !== ids) {
-    box.innerHTML = (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="z"><b>hold</b></span><span class="nw">now</span></div>' : "") +
-      hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false">' +
-      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.8"') + '<span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
-      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b></button>').join("");
+    box.innerHTML = hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
+      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.7"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
+      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b></button>').join("") +
+      (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="sc"></span></div>' : "");
     box._ids = ids;
     watchIcons(box);
   }
-  // one shared scale for every row, from the hold line (zero) out to the furthest robot, so the longest bar fills its track
+  // one shared scale for every row, from the hold line (zero) out to a round step past the furthest robot, with its
+  // ticks drawn in every track and numbered once under the rows (the zero tick is buy-and-hold)
   const vals = hero.chips.map((c) => c.vs).filter(isNum);
-  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-  const span = Math.max(0.5, (hi - lo) * 1.08);
-  const z = lo === 0 ? 0.04 : hi === 0 ? 0.96 : (-lo * 1.04) / span;
+  const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals);
+  const reach = Math.max(0.5, hi0 - lo0);
+  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((x) => reach / x <= 2.2) || 100;
+  const lo = lo0 < 0 ? -Math.ceil(-lo0 / step - 1e-9) * step : 0, hi = hi0 > 0 ? Math.ceil(hi0 / step - 1e-9) * step : 0;
+  const span = hi - lo || step;
+  const z = -lo / span;
   const zPct = (z * 100).toFixed(1) + "%";
-  const ax = box.querySelector(".chip-ax .z");
-  if (ax) { ax.style.setProperty("--z", zPct); ax.firstChild.className = z > 0.9 ? "r" : ""; }
+  const ticks = [];
+  for (let x = lo; x <= hi + 1e-9; x += step) ticks.push(x);
+  const tickPct = (x) => (((x - lo) / span) * 100).toFixed(2) + "%";
+  const grid = ticks.map((x) => "linear-gradient(var(--tk), var(--tk)) " + tickPct(x) + " 50% / 1px 10px no-repeat").join(", ");
+  const sc = box.querySelector(".chip-ax .sc");
+  if (sc) {
+    const fmtT = (x) => (Math.abs(x) < 1e-9 ? "Hold" : (x > 0 ? "+" : MINUS) + fmtNum(Math.abs(x), 0, 1) + "%");
+    setHtml(sc, ticks.map((x) => '<span class="' + (Math.abs(x) < 1e-9 ? "z" : "") + '" style="left:' + tickPct(x) + '">' + fmtT(x) + "</span>").join(""));
+  }
   box.title = "Each robot on its own against buy-and-hold: how far its value ends above or below holding. The bright tick is hold.";
   hero.chips.forEach((c) => {
     const b = box.querySelector('[data-sid="' + c.s.id + '"]');
@@ -556,6 +568,7 @@ function renderChips() {
     const bar = b.querySelector(".cb");
     bar.className = "cb " + dir;
     bar.style.setProperty("--z", zPct);
+    bar.style.setProperty("--grid", grid);
     const w = isNum(c.vs) ? (Math.abs(c.vs) / span) * 100 : 0;
     const fill = bar.querySelector(".fill");
     fill.style.width = w.toFixed(1) + "%";
@@ -622,72 +635,37 @@ function renderFresh() {
   if (el.title !== ttl) el.title = ttl;
 }
 
-// the overlay: name labels under the plinth, the trophy on the leader, the gap bracket on the trailing tower
+// the overlay: a value plaque under each tower (name with its line's swatch, value, return), on one baseline
+// just under the plinth, so the towers carry their own numbers and the left column keeps only the answer
 const ov = {};
 function overlayEls() {
   if (ov.ready) return ov;
-  for (const id of ["o-dim", "o-gap", "o-trophy", "o-tag-f", "o-tag-h"]) ov[id] = $(id);
-  ov["o-trophy"].innerHTML = icon("win", 128, "");
-  watchIcons(ov["o-trophy"]);
+  for (const id of ["o-tag-f", "o-tag-h"]) ov[id] = $(id);
   ov.ready = true;
   return ov;
 }
 function at(el, x, y) { el.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)"; }
-const f1 = (x) => x.toFixed(1);
 function layoutOverlay(v) {
   const A = hero.scene && hero.scene.anchors();
   if (!A) return;
   const o = overlayEls();
-  const box = $("chart"), W = box.clientWidth, H = box.clientHeight;
   const stacked = hero.scene.mode === "stacked";
   const base = hero.base;
-  // each tower's name hangs on one baseline just under the plinth, so it never sits on a bevel or drifts with a turn
   const tf = o["o-tag-f"], th = o["o-tag-h"];
-  const fname = v.solo ? plainName(v.solo.s) : "Fund";
-  const fl = tf.querySelector("span");
+  const fname = v.solo ? shortName(v.solo.s) : "Fund";
+  const fl = tf.querySelector(".pl-n span");
   if (fl.textContent !== fname) fl.textContent = fname;
-  const ly = Math.max(A.footF.y, A.footH.y) + (stacked ? 8 : 12);
+  const fr = (v.f / base - 1) * 100, hr = (v.h / base - 1) * 100;
+  const fill = (el, val, ret) => {
+    setHtml(el.querySelector(".pl-v"), esc(money(val, { dp: 0 })));
+    const d = direction(ret, 2), pc = el.querySelector(".pc");
+    setHtml(pc, arrow(d) + esc(signedPct(ret)));
+    if (pc.className !== "pc " + d) pc.className = "pc " + d;
+  };
+  fill(tf, v.f, fr); fill(th, v.h, hr);
+  tf.dataset.c = direction(v.f - v.h, 2);
+  const ly = Math.max(A.footF.y, A.footH.y) + (stacked ? 10 : 16);
   at(tf, A.footF.x, ly); at(th, A.footH.x, ly);
-  // the trophy stands on the leader's cap
-  const tro = o["o-trophy"];
-  tro.classList.toggle("off", !A.trophy);
-  if (A.trophy) { const s = tro.offsetWidth || 96; at(tro, A.trophy.x - s / 2, A.trophy.y - s * 0.84); }
-  // the gap: a dimension bracket on the trailing tower's outer edge, from its own top to the dashed hold level,
-  // its ends ticking into the edge; a hairline carries that level across to the leader's top
-  const gapUsd = v.f - v.h, dir = direction(gapUsd, 2);
-  const gEl = o["o-gap"], svg = o["o-dim"];
-  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-  const G = A.gap;
-  const len = G ? Math.abs(G.lo.y - G.hi.y) : 0;
-  // a broken-axis gap low on both towers: their heights start from a cut axis (the numbers are exact)
-  const cuts = (A.cuts || []).map((c) => { const d = "M" + c.map((p) => f1(p.x) + " " + f1(p.y)).join(" L"); return '<path class="cut" d="' + d + '"/><path class="cut-l" d="' + d + '" transform="translate(0 -2.75)"/><path class="cut-l" d="' + d + '" transform="translate(0 2.75)"/>'; }).join("");
-  if (G && len >= 2) {
-    const s = G.side, off = stacked ? 9 : 12;
-    const bx = (s < 0 ? Math.min(G.lo.x, G.hi.x) : Math.max(G.lo.x, G.hi.x)) + s * off;
-    const y0 = G.hi.y, y1 = G.lo.y;
-    const tick = (x, y) => '<line class="cap" x1="' + f1(x) + '" y1="' + f1(y) + '" x2="' + f1(bx + s * 5) + '" y2="' + f1(y) + '"/>';
-    let html = '<g class="' + dir + '">' +
-      '<line class="lvl" x1="' + f1(G.lvlA.x) + '" y1="' + f1(G.lvlA.y) + '" x2="' + f1(G.lvlB.x) + '" y2="' + f1(G.lvlB.y) + '"/>' +
-      tick(G.hi.x + s * 2, y0) + tick(G.lo.x + s * 2, y1) +
-      '<line class="dim" x1="' + f1(bx) + '" y1="' + f1(y0) + '" x2="' + f1(bx) + '" y2="' + f1(y1) + '"/>';
-    const txt = money(gapUsd, { sign: true, dp: 0 });
-    if (gEl.textContent !== txt) gEl.textContent = txt;
-    gEl.className = "o-gap " + dir + (s < 0 ? " l" : " r");
-    gEl.title = "The gap in dollars: fund minus buy-and-hold, both started with " + money(base, { dp: 0 }) + ". The towers start from a cut axis, so their heights exaggerate the gap; the numbers are exact.";
-    const gh = gEl.offsetHeight || 28;
-    // the label rides beside the bracket's middle; on a short gap it moves clear of the geometry on a leader line
-    let py = (y0 + y1) / 2, px = bx + s * 10;
-    if (len < gh + 6) {
-      py = Math.min(y0, y1) - gh / 2 - 10;
-      px = bx + s * 16;
-      html += '<path class="lead" d="M' + f1(bx) + " " + f1((y0 + y1) / 2) + " L" + f1(bx + s * 10) + " " + f1(py) + " L" + f1(px) + " " + f1(py) + '"/>';
-    }
-    // keep the label inside the stage
-    const gw = gEl.offsetWidth || 64;
-    px = s < 0 ? Math.max(gw + 4, px) : Math.min(W - gw - 4, px);
-    at(gEl, px, py);
-    svg.innerHTML = cuts + html + "</g>";
-  } else { svg.innerHTML = cuts; gEl.className = "o-gap off"; }
 }
 
 // ---------- the timeline strip: fund against buy-and-hold over the period, the scrubbed moment, its date ----------
@@ -730,7 +708,15 @@ function buildStrip() {
   const by = Y(hero.base).toFixed(2);
   const end = smp[smp.length - 1];
   const fcls = direction(end.f - end.h, 2);
-  const body = ticks + '<line class="zr" x1="0" x2="1000" y1="' + by + '" y2="' + by + '"/>' + fills + line("h", "hl") + line("f", "fl " + fcls);
+  // the value axis: a few round levels in % of the start, as hairlines with their figure at the right edge
+  const pLo = (lo / hero.base - 1) * 100, pHi = (hi / hero.base - 1) * 100;
+  const pStep = [0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((x) => Math.floor(pHi / x) - Math.ceil(pLo / x) + 1 <= 3) || 100;
+  const levels = [];
+  for (let k = Math.ceil(pLo / pStep); k * pStep <= pHi + 1e-9; k++) levels.push(k * pStep);
+  const LY = (p) => Y(hero.base * (1 + p / 100));
+  const grid = levels.filter((p) => Math.abs(p) > 1e-9).map((p) => '<line class="gl" x1="0" x2="1000" y1="' + LY(p).toFixed(2) + '" y2="' + LY(p).toFixed(2) + '"/>').join("");
+  hero.stripLevels = levels.map((p) => ({ p, y: LY(p) }));
+  const body = grid + ticks + '<line class="zr" x1="0" x2="1000" y1="' + by + '" y2="' + by + '"/>' + fills + line("h", "hl") + line("f", "fl " + fcls);
   svg.setAttribute("viewBox", "0 0 1000 " + SVH);
   svg.innerHTML = '<defs><clipPath id="sc-past"><rect id="sc-past-r" x="0" y="-4" width="1000" height="' + (SVH + 8) + '"/></clipPath>' +
     '<clipPath id="sc-fut"><rect id="sc-fut-r" x="1000" y="-4" width="0" height="' + (SVH + 8) + '"/></clipPath></defs>' +
@@ -740,7 +726,6 @@ function buildStrip() {
   const t0 = $("sc-t0"), d0 = dayFmt.format(hero.t0);
   if (t0.textContent !== d0) t0.textContent = d0;
   t0.title = "Start of the period: " + fullFmt.format(hero.t0) + " (" + spanWords(hero.t1 - hero.t0) + ")";
-  ["o-tag-f", "o-tag-h"].forEach((id) => { const el = $(id); if (el) el.dataset.c = id === "o-tag-f" ? fcls : ""; });
 }
 function updateStrip(v) {
   const st = hero.strip;
@@ -758,12 +743,10 @@ function updateStrip(v) {
   cur.querySelector(".sc-hdot").style.transform = "translateY(" + hy.toFixed(1) + "px)";
   const gdir = direction(v.f - v.h, 2);
   cur.className = "sc-cur " + gdir;
-  // the two lines are named at their Now end, pushed apart when they run close
-  let ef = (st.Y(endF.f) / SVH) * svgH, eh = (st.Y(endF.h) / SVH) * svgH;
-  if (Math.abs(ef - eh) < 17) { const m = (ef + eh) / 2, s = ef <= eh ? -1 : 1; ef = m + s * 8.5; eh = m - s * 8.5; }
-  const lf = $("sc-end-f"), lh = $("sc-end-h");
-  lf.style.transform = "translateY(" + ef.toFixed(1) + "px)"; lh.style.transform = "translateY(" + eh.toFixed(1) + "px)";
-  lf.dataset.c = direction(endF.f - endF.h, 2);
+  // the value axis labels, placed at their hairlines in the plot's pixel height
+  const axHtml = (hero.stripLevels || []).map((l) => '<span class="' + (Math.abs(l.p) < 1e-9 ? "z" : "") + '" style="top:' + ((l.y / SVH) * svgH).toFixed(1) + 'px">' +
+    (Math.abs(l.p) < 1e-9 ? "0%" : (l.p > 0 ? "+" : MINUS) + fmtNum(Math.abs(l.p), 0, 2) + "%") + "</span>").join("");
+  setHtml($("sc-ax"), axHtml);
   const gap = cur.querySelector(".sc-gap");
   gap.style.top = (Math.min(fy, hy) + 6).toFixed(1) + "px";
   gap.style.height = Math.max(0, Math.abs(fy - hy) - 4).toFixed(1) + "px";
@@ -806,6 +789,7 @@ async function initScene() {
     return;
   }
   layoutHero();
+  $("stage").classList.toggle("has-scene", !!hero.scene);
   if (hero.pts.length) { $("ov").hidden = false; display(heroTarget()); }
   maybeIntro();
 }
@@ -816,7 +800,8 @@ function layoutHero() {
   if (w < 20 || h < 20) return;
   const mode = w >= 560 ? "wide" : "stacked";
   // the timeline has its own band under the card now: the bottom padding only holds the name labels
-  const pad = mode === "wide" ? { t: 88, r: 104, b: 72, l: 104 } : { t: 30, r: 74, b: 10, l: 74 };
+  // the bottom padding holds the value plaques under the plinth
+  const pad = mode === "wide" ? { t: 46, r: 70, b: 96, l: 70 } : { t: 8, r: 64, b: 74, l: 64 };
   sc.layout(mode, pad, w, h);
   sc.setDomain(hero.dom);
   setBackdrop();
@@ -1804,6 +1789,14 @@ function bindHeader() {
     const h = $("hero").getBoundingClientRect();
     $("hero").classList.toggle("tucked", h.top < head - 2);
     $("mini-verdict").hidden = !(h.bottom < head + 8) || !$("mini-verdict").innerHTML;
+    // the phone tab bar marks the section under the upper third of the screen
+    const tabs = [...document.querySelectorAll("#tabbar a")];
+    if (tabs.length && tabs[0].offsetParent) {
+      let cur = tabs[0];
+      for (const a of tabs.slice(1)) { const t = document.querySelector(a.getAttribute("href")); if (t && t.getBoundingClientRect().top < innerHeight * 0.35) cur = a; }
+      if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) cur = tabs[tabs.length - 1];
+      for (const a of tabs) { const on = String(a === cur); if (a.getAttribute("aria-current") !== on) a.setAttribute("aria-current", on); }
+    }
   };
   addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
   addEventListener("resize", () => { if (!raf) raf = requestAnimationFrame(update); });
