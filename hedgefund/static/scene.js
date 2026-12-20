@@ -49,7 +49,7 @@ const PALETTES = {
     rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
     win: '#35c48d', warm: '#ffc58f', ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
     near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.2, reflFade: 2.2,
-    contact: 0.3, ground: 0.42, ao: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
+    contact: 0.36, ground: 0.42, ao: 0.32, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
   light: {
     // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
@@ -58,7 +58,7 @@ const PALETTES = {
     rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#dfe8ec',
     win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
     fres: 0.18, spec: 0.05, fall: 0.12, pool: 0.03, contactAO: 0.32, groove: 0.0, slabFall: 0.1, refl: 0.08, reflFade: 3,
-    contact: 0.18, ground: 0.3, ao: 0.16, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
+    contact: 0.26, ground: 0.3, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -582,7 +582,7 @@ class GLTowers extends Core {
     const u = mesh.material.uniforms;
     const mat = u && u.uCut
       ? new THREE.ShaderMaterial({ vertexShader: HVS, fragmentShader: HFS, side: THREE.BackSide,
-        uniforms: { uColor: { value: new THREE.Color(pal.hull) }, uCut: u.uCut, uStretch: u.uStretch } })
+        uniforms: { uColor: { value: new THREE.Color(pal.hull).convertLinearToSRGB() }, uCut: u.uCut, uStretch: u.uStretch } })
       : new THREE.MeshBasicMaterial({ color: pal.hull, side: THREE.BackSide });
     const h = new THREE.Mesh(mesh.geometry, mat);
     mesh.add(h);
