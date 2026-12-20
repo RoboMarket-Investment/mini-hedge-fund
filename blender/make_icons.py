@@ -355,7 +355,7 @@ def silhouette_coverage(work):
     sc.cycles.samples = 4
     sc.cycles.use_denoising = False
     os.makedirs(work, exist_ok=True)
-    path = os.path.join(work, "_coverage.png")
+    path = os.path.join(work, "_coverage_%d.png" % os.getpid())  # parallel renders share the work dir
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(path)
@@ -367,6 +367,10 @@ def silhouette_coverage(work):
         if a > 0.5 and max(r, g, b) > 0.02:
             hit += 1
     bpy.data.images.remove(img)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
     (sc.render.resolution_x, sc.render.resolution_y, sc.cycles.samples, sc.cycles.use_denoising,
      sc.render.filepath) = keep
     return hit / n
@@ -557,6 +561,12 @@ def add_glint(m, axis=(0.7071, 0.0, 0.7071), width=0.16, strength=0.42, toward=(
     L.new(out, bsdf.inputs["Base Color"])
     L.new(out, bsdf.inputs["Emission Color"])
     return pos.outputs[0]
+
+
+def sheen():
+    """Glint colour on the slate/white clay: white on the dark set; on the light set's white clay a white
+    band is invisible, so the sweep there is a cool pale-teal sheen (a reflection, not a glow)."""
+    return hex_lin("#c3dcdb")[:3] if light() else (1, 1, 1)
 
 
 def shadow_catcher():
@@ -1079,11 +1089,12 @@ def icon_paper():
     med.location = (-0.27, -0.33, th / 2 + 0.022)
     med.data.transform(med.matrix_basis)
     med.matrix_basis = Matrix.Identity(4)
-    holder = empty("badge", (0, 0, -0.8), parent=root)
+    swing = empty("swing", (0, 0, -0.02), parent=root)  # pivot where the clip hangs from the lanyard
+    holder = empty("badge", (0, 0, -0.78), parent=swing)
     badge = parts([join([card, head, bust], "card_face"), med], holder, "-Y")
     # clip + long, narrow teardrop lanyard band (R09: nearly as tall as the card)
     strap = mat("strap", rim=0.7)
-    clip = rbox("clip", (0.26, 0.12, 0.24), 0.022, strap, parent=root, loc=(0, 0.0, -0.13))
+    clip = rbox("clip", (0.26, 0.12, 0.24), 0.022, strap, parent=swing, loc=(0, 0.0, -0.11))
     outer = blob([(0, 0.0, 0.09), (0, 0.84, 0.28)])
     inner = blob([(0, 0.3, 0.016), (0, 0.86, 0.15)])
     loop = slab("loop", [outer, inner], 0.04, 0.01, strap, bevel_res=2)
@@ -1094,12 +1105,30 @@ def icon_paper():
     loop.location = (0, 0.0, -0.05)
 
     def animate(t):
-        root.rotation_euler = (0, math.radians(2.5) * math.sin(TAU * t), 0)
+        # the lanyard stays still; the badge (with its clip) swings from the pivot in its own plane:
+        # nudged, a damped pendulum, at rest again before the loop ends
+        swing.rotation_euler = (0, math.radians(badge_angle(t)), 0)
 
     return dict(objs=badge + [clip, loop], animate=animate, still=0.0)
 
 
-def _bars_and_arrow(name, heights, path, still):
+def badge_angle(t):
+    """Degrees. A nudged pendulum (period 1/3 of the loop, so the six critic frames alternate sides),
+    damped, fully at rest by the end of the loop."""
+    env = smooth(t / 0.12) * math.exp(-2.0 * t) * (1 - smoother((t - 0.55) / 0.43))
+    return 12.0 * env * math.sin(3 * TAU * (t - 1.0 / 12.0))
+
+
+def back_out(x, k=1.7):
+    """Ease out with a small overshoot past 1 and a settle (the 'click' of a part landing)."""
+    x = min(max(x, 0.0), 1.0) - 1.0
+    return 1.0 + (k + 1.0) * x ** 3 + k * x ** 2
+
+
+def _bars_and_arrow(name, heights, path, still, lit):
+    """Bars stay put (a still staircase on its plinth). One mechanism: the teal arrow draws itself
+    along the steps; when its head arrives, the step it lands on lights up (a teal tile springs open
+    on that step's top); then the arrow wipes into its tip and the tile closes, seamless."""
     root = empty(name + "_root")
     base = plinth("base")
     base.parent = root
@@ -1108,36 +1137,42 @@ def _bars_and_arrow(name, heights, path, still):
         b = rbox("bar%d" % i, (0.44, 0.44, h), 0.03, mat("clay"), parent=root)
         b.location = ((i - 1) * 0.64, 0.14, 0.16 + h / 2)
         bars.append(b)
+    tile = rbox("lit", (0.4, 0.4, 0.05), 0.02, teal(), parent=root)
+    tile.location = ((lit - 1) * 0.64, 0.14, 0.16 + heights[lit] + 0.012)
     total = poly_len(path)
     W, HL, HW, TH, Y = 0.17, 0.36, 0.46, 0.1, -0.2
     arrow = bpy.data.objects.new("arrow", arrow_mesh(arrow_outline(path, 0, total, W, HL, HW), TH, Y))
     link(arrow, root)
 
     def animate(t):
-        # draw on (0.04-0.5), hold, wipe out from the tail into the tip (0.74-0.97): seamless
-        s1 = total * seg(t, 0.04, 0.5)
-        s0 = total * seg(t, 0.74, 0.97)
+        # draw on (0.02-0.46), hold, wipe from the tail into the tip (0.72-0.96): seamless
+        s1 = total * seg(t, 0.02, 0.46)
+        s0 = total * seg(t, 0.72, 0.96)
         if s1 - s0 < 0.01:
             s1 = min(total, s0 + 0.01)
         old = arrow.data
         arrow.data = arrow_mesh(arrow_outline(path, s0, s1, W, HL, HW), TH, Y)
         bpy.data.meshes.remove(old)
         arrow.hide_render = (s1 - s0) < 0.03
+        # the landing step lights: the tile springs open as the head arrives, closes during the wipe
+        k = back_out((t - 0.4) / 0.16) * (1.0 - seg(t, 0.74, 0.92)) if t > 0.4 else 0.0
+        tile.scale = (max(k, 0.001), max(k, 0.001), 1.0)
+        tile.hide_render = k < 0.02
 
-    return dict(objs=[base] + bars + [arrow], animate=animate, still=still, plinth=True)
+    return dict(objs=[base] + bars + [tile, arrow], animate=animate, still=still, plinth=True)
 
 
 def icon_trend():
     """Three rising bars on a plinth, a teal chart arrow that draws itself upward."""
-    path = [(-1.0, 0.26), (-0.4, 0.86), (0.04, 0.7), (0.98, 1.58)]  # tail rests on the plinth
-    return _bars_and_arrow("trend", (0.45, 0.8, 1.15), path, still=0.62)
+    path = [(-1.0, 0.26), (-0.42, 0.86), (-0.04, 0.72), (0.52, 1.33)]  # tail on the plinth, tip on the top step
+    return _bars_and_arrow("trend", (0.45, 0.8, 1.15), path, still=0.6, lit=2)
 
 
 def icon_behind():
     """Behind the benchmark: the same plinth with bars stepping down and the teal arrow falling
     (direction carries the meaning; the set keeps a single accent)."""
-    path = [(-1.0, 1.52), (-0.3, 0.98), (0.08, 1.1), (0.98, 0.44)]
-    return _bars_and_arrow("behind", (1.15, 0.8, 0.45), path, still=0.62)
+    path = [(-1.0, 1.66), (-0.42, 1.08), (-0.04, 1.22), (0.52, 0.63)]  # tip lands on the lowest step
+    return _bars_and_arrow("behind", (1.15, 0.8, 0.45), path, still=0.6, lit=2)
 
 
 FONT_BOLD = "C:/Windows/Fonts/segoeuib.ttf"
@@ -1236,7 +1271,7 @@ def _coin(symbol):
     z0 = 0.92 if light() else 1.0
     root = empty("coin_root", (0, 0, z0))
     R, D = 0.86, 0.17
-    body = cyl("coin", R, D, mat("clay"), bevel=0.028, segs=128, bevel_segments=3)
+    body = cyl("coin", R, D, mat("clay", tag="glint"), bevel=0.028, segs=128, bevel_segments=3)
     cuts = []
     for sgn in (1, -1):
         a = slab("rc", [circle_pts(R * 0.86, 128), circle_pts(R * 0.815, 128)[::-1]], 0.1, 0.0,
@@ -1251,11 +1286,17 @@ def _coin(symbol):
             sym.data.transform(Matrix.Rotation(math.pi, 4, "Y"))
         sym.data.transform(Matrix.Translation((0, 0, sgn * (D / 2 + 0.035 / 2 - 0.012))))
         glyphs.append(sym)
-    coin = parts([body, join(glyphs, "glyphs")], root, "-Y")
+    gj = join(glyphs, "glyphs")
+    coin = parts([body, gj], root, "-Y")
+    glints = [add_glint(body.data.materials[0], strength=0.5 if not light() else 0.9, width=0.24, toward=sheen()),
+              add_glint(gj.data.materials[0], strength=0.42, width=0.24)]
 
     def animate(t):
-        root.rotation_euler = (0, 0, math.radians(35) * math.sin(TAU * t))
-        root.location.z = z0 + 0.03 * math.sin(TAU * t)
+        # one mechanism: the coin tilts 10 deg toward the viewer and back while a glint crosses its face
+        root.rotation_euler = (0, 0, math.radians(10) * math.sin(math.pi * seg(t, 0.06, 0.94)))
+        g = -1.05 + 2.1 * ((t - 0.08) / 0.84)
+        for s in glints:
+            s.default_value = g if 0.08 < t < 0.92 else 9.0
 
     return dict(objs=coin, animate=animate, still=0.0)
 
@@ -1297,7 +1338,7 @@ def _coin_face(symbol):
     z0 = 0.93 if light() else 1.0  # light: the coin stands just above its slab
     root = empty("coin_root", (0, 0, z0))
     R, D = 0.86, 0.2
-    body = cyl("coin", R, D, mat("clay"), bevel=0.03, segs=128, bevel_segments=3)
+    body = cyl("coin", R, D, mat("clay", tag="glint"), bevel=0.03, segs=128, bevel_segments=3)
     # gold joins the coin family: the same disc and rim, its one accent a muted ochre field instead of teal
     field_m = mat("ochre", rim=0.55, tag="glint") if symbol == "gold" else mat("teal", rim=0.55, tag="glint")
     body_m = body.data.materials[0]
@@ -1323,17 +1364,15 @@ def _coin_face(symbol):
     nolines(gj)
     coin = parts([body, gj], root, "-Y")
     glints = [add_glint(field_m, strength=0.36, width=0.22),
-              add_glint(body_m, strength=0.5, width=0.22)]
+              add_glint(body_m, strength=0.5 if not light() else 0.9, width=0.22, toward=sheen())]
 
     def animate(t):
-        u = seg(t, 0.12, 0.62)
-        wob = math.sin(math.pi * u)               # one tilt out and back
-        root.rotation_euler = (FACE_TIP - math.radians(8) * wob, 0,
-                               FACE_YAW - math.radians(22) * wob)
-        root.location.z = z0 + 0.04 * wob
-        g = -1.5 + 3.0 * seg(t, 0.2, 0.6)         # glint crosses the face during the tilt
+        # one mechanism, no spin: a 10 deg tilt out and back while a glint crosses the face at an even pace
+        wob = math.sin(math.pi * seg(t, 0.06, 0.94))
+        root.rotation_euler = (FACE_TIP, 0, FACE_YAW - math.radians(10) * wob)
+        g = -1.05 + 2.1 * ((t - 0.08) / 0.84)
         for s in glints:
-            s.default_value = g if 0.2 < t < 0.6 else 9.0
+            s.default_value = g if 0.08 < t < 0.92 else 9.0
 
     return dict(objs=coin, animate=animate, still=0.0)
 
@@ -1410,27 +1449,37 @@ def icon_gold():
     for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
         bm.faces.new([vs[i] for i in f])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bar = bm_obj("bar", bm, mat("clay"))
+    bar = bm_obj("bar", bm, mat("clay", tag="glint"))
     add_bevel(bar, 0.03, 3)
     bake(bar)
-    c = slab("stamp", rrect_pts(0.86, 0.3, 0.07), 0.2, 0.0, mat("ochre", rim=0.0))
+    c_m = mat("ochre", rim=0.0, tag="glint")
+    c = slab("stamp", rrect_pts(0.86, 0.3, 0.07), 0.2, 0.0, c_m)
     c.location = (0, 0, h + 0.1 - 0.016)
     engrave(bar, c)
     # raised fine-gold mark inside the stamp: three short lines, like an assay stamp
     marks = []
+    mk_m = mat("ochre", rim=0.6, tag="glint")
     for i, w in enumerate((0.5, 0.36)):
-        mk = slab("mk%d" % i, rrect_pts(w, 0.05, 0.025), 0.012, 0.0, mat("ochre", rim=0.6))
+        mk = slab("mk%d" % i, rrect_pts(w, 0.05, 0.025), 0.012, 0.0, mk_m)
         mk.location = (-0.0, 0.05 - i * 0.1, h - 0.016 + 0.006)
         marks.append(mk)
     ingot = parts([bar, join(marks, "marks")], root)
     for ob in ingot:
         ob.data.transform(Matrix.Translation((0, 0, -h / 2)))
 
-    def animate(t):
-        root.location.z = 0.4 + 0.07 * (0.5 - 0.5 * math.cos(TAU * t))
-        root.rotation_euler = (0, 0, math.radians(4) * math.sin(TAU * t))
+    root.location.z = 0.4
+    glints = [add_glint(bar.data.materials[0], axis=(1.0, 0.0, 0.0), strength=0.42 if not light() else 0.9,
+                        width=0.2, toward=sheen()),
+              add_glint(c_m, axis=(1.0, 0.0, 0.0), strength=0.5, width=0.2),
+              add_glint(mk_m, axis=(1.0, 0.0, 0.0), strength=0.5, width=0.2)]
 
-    return dict(objs=ingot, animate=animate, still=0.25)
+    def animate(t):
+        # the ingot stays put; one mechanism: a glint sweeps along it and over the stamp
+        g = -1.25 + 2.5 * ((t - 0.08) / 0.84)
+        for s in glints:
+            s.default_value = g if 0.08 < t < 0.92 else 9.0
+
+    return dict(objs=ingot, animate=animate, still=0.0)
 
 
 def icon_hold():
@@ -1448,7 +1497,13 @@ def icon_hold():
                   bevel=0.012) for dz in (0.33, -0.33)]
     feet = [rbox("foot", (0.2, 0.2, 0.12), 0.02, mat("clay_dark", rim=0.3), loc=(x, y, 0.06))
             for x in (-W / 2 + 0.22, W / 2 - 0.22) for y in (-Dp / 2 + 0.22, Dp / 2 - 0.22)]
-    handle = rbox("handle", (0.1, 0.1, 0.4), 0.022, mat("strap", rim=0.7), loc=(0.4, -Dp / 2 - 0.045, zc))
+    # door handle: a lever on a round boss, pivoting on the door (it clicks a quarter turn after the code)
+    lever = empty("lever", (0.42, -Dp / 2 - 0.03, zc + 0.12), parent=root)
+    boss = cyl("boss", 0.085, 0.06, mat("strap", rim=0.7), bevel=0.014)
+    to_face(boss, "-Y")
+    grip = rbox("grip", (0.1, 0.08, 0.42), 0.024, mat("strap", rim=0.7), loc=(0, -0.05, -0.17))
+    lj = join([boss, grip], "lever_mesh")
+    lj.parent = lever
     dial = empty("dial", (-0.1, -Dp / 2, zc), parent=root)
     disc = cyl("dial_disc", 0.28, 0.1, teal(), bevel=0.02)
     hub = cyl("hub", 0.08, 0.05, white(), bevel=0.012)
@@ -1465,15 +1520,19 @@ def icon_hold():
                  loc=(-0.1 + 0.39 * math.sin(a), -Dp / 2 - 0.004, zc + 0.39 * math.cos(a)))
         m.rotation_euler = (0, -a, 0)
         marks.append(m)
-    static = parts([body, join(hinges + feet + [handle] + marks, "fittings")], root)
+    static = parts([body, join(hinges + feet + marks, "fittings")], root)
 
     def animate(t):
-        ang = (math.radians(150) * seg(t, 0.05, 0.38)
-               - math.radians(240) * seg(t, 0.45, 0.72)
-               + math.radians(90) * seg(t, 0.78, 0.97))
+        # the safe stays shut and still; the combination is dialled (right, left, right: net zero),
+        # then the handle clicks a quarter turn with a small overshoot, holds, and returns
+        ang = (math.radians(150) * seg(t, 0.02, 0.24)
+               - math.radians(240) * seg(t, 0.27, 0.5)
+               + math.radians(90) * seg(t, 0.52, 0.62))
         dial.rotation_euler = (0, ang, 0)
+        k = back_out((t - 0.64) / 0.12) * (1.0 - seg(t, 0.86, 0.98)) if t > 0.64 else 0.0
+        lever.rotation_euler = (0, math.radians(-70) * k, 0)
 
-    return dict(objs=static + [dj], animate=animate, still=0.0)
+    return dict(objs=static + [dj, lj], animate=animate, still=0.0)
 
 
 def icon_meanrev():
@@ -1517,9 +1576,20 @@ def icon_meanrev():
         pz = cz - (Rv - r) * math.cos(ang)
         return px, pz, ang
 
+    def wheel_x(t):
+        # rest on the mean, rolled up the right wall (off the mean), released: a damped roll back
+        # through the centre that settles on the mark. Velocity is zero at the top (no kick).
+        A = 0.6
+        if t < 0.3:
+            return A * smoother((t - 0.04) / 0.26) if t > 0.04 else 0.0
+        tau = (t - 0.3) / 0.68
+        if tau >= 1.0:
+            return 0.0
+        w, g = TAU * 1.6, 2.4
+        return A * math.exp(-g * tau) * (math.cos(w * tau) + g / w * math.sin(w * tau)) * (1 - smoother(tau))
+
     def animate(t):
-        env = smooth(t / 0.06) * (1 - smoother((t - 0.06) / 0.9)) if t > 0 else 0.0
-        x = 0.62 * env * math.sin(TAU * 2.0 * t + 0.0)
+        x = wheel_x(t)
         px, pz, ang = place(x)
         wheel_root.location = (px, 0, pz)
         # rolling without slipping on the inner pipe: spin = path angle * (Rv - r) / r
@@ -1626,10 +1696,23 @@ def icon_warmup():
 
     Sand is a band of the bulb volume rebuilt every frame. During the flip the full bottom band slides
     from the cap side to the neck side, so the state after the 180 degree flip equals frame one."""
-    root = empty("hg_root", (0, 0, 1.0))
-    body = empty("hg_body", parent=root)
     H = 1.6
     clay = mat("clay")
+    AX = 1.22  # axle height: the turning glass (cap corners reach ~1.0 from the axle) clears the base
+    # the stand never moves: a base and two uprights carrying the axle pins
+    base = plinth("base", w=1.56, d=0.96, h=0.14, r=0.14)
+    uh = AX + 0.12 - 0.14
+    ups = [rbox("upright", (0.1, 0.16, uh), 0.025, clay, loc=(sx * 0.66, 0, 0.14 + uh / 2))
+           for sx in (-1, 1)]
+    pins = []
+    for sx in (-1, 1):
+        pn = cyl("pin", 0.06, 0.22, mat("strap", rim=0.7), bevel=0.01, segs=32)
+        pn.data.transform(Matrix.Rotation(math.radians(90), 4, "Y"))
+        pn.location = (sx * 0.56, 0, AX)
+        pins.append(pn)
+    stand = [base] + ups + [join(pins, "pins")]
+    root = empty("hg_root", (0, 0, AX))
+    body = empty("hg_body", parent=root)
     caps = [rbox("cap", (1.0, 1.0, 0.16), 0.03, clay, loc=(0, 0, z)) for z in (H / 2, -H / 2)]
     posts = [rbox("post", (0.12, 0.12, H - 0.1), 0.025, clay, loc=(px, py, 0))
              for px, py in ((0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4))]
@@ -1640,7 +1723,7 @@ def icon_warmup():
         return 0.05 + 0.27 * math.sin(min(u * 1.15, 1.0) * math.pi / 2) ** 1.4
 
     prof = [(bulb_r(-zc + 2 * zc * i / 40), -zc + 2 * zc * i / 40) for i in range(41)]
-    glass = lathe("glass", prof, mat("glass", rim=0.0, alpha=0.13 if light() else 0.28, rough=0.9, spec=0.0,
+    glass = lathe("glass", prof, mat("glass", rim=0.0, alpha=0.13 if light() else 0.2, rough=0.9, spec=0.0,
                                      flat=0.7))
     frame = parts([join(caps, "caps"), join(posts, "posts")], body)
     glass.parent = body
@@ -1678,14 +1761,13 @@ def icon_warmup():
             me.set_sharp_from_angle(angle=math.radians(40))
         return me
 
-    neck, capz, L = 0.03, zc - 0.03, 0.44
+    neck, capz, L = 0.03, zc - 0.03, 0.5
     sand_a = bpy.data.objects.new("sand_a", band_mesh(neck, neck + L, "sand_a"))
     sand_b = bpy.data.objects.new("sand_b", band_mesh(-capz, -capz + 0.004, "sand_b"))
     for ob in (sand_a, sand_b):
         link(ob, body)
     stream = cyl("stream", 0.025, 1.0, sand, segs=12)
     stream.parent = body
-    axis = Vector((1, 1, 0)).normalized()
 
     def set_band(ob, z0, z1):
         old = ob.data
@@ -1693,25 +1775,25 @@ def icon_warmup():
         bpy.data.meshes.remove(old)
 
     def animate(t):
-        flow = seg(t, 0.0, 0.66)
-        f = seg(t, 0.7, 1.0)
+        # sand fills the lower bulb at an even pace; then the glass turns over on its axle (the stand
+        # stays still). After the half turn the full lower band is the full upper band: seamless.
+        flow = (t - 0.02) / 0.72 if 0.02 < t < 0.74 else (0.0 if t <= 0.02 else 1.0)
+        f = seg(t, 0.78, 0.98)
         set_band(sand_a, neck, neck + L * (1 - flow))
         sand_a.hide_render = flow > 0.995
-        if t < 0.7:
+        if t < 0.78:
             b0, b1 = -capz, -capz + L * flow
         else:
             b0 = (-capz) * (1 - f) + (-(neck + L)) * f
             b1 = b0 + L
         set_band(sand_b, b0, b1)
-        sand_b.hide_render = flow < 0.005 and t < 0.7
-        k = 1.0 if 0.015 < t < 0.665 else 0.001
+        sand_b.hide_render = flow < 0.005 and t < 0.78
+        k = 1.0 if 0.03 < t < 0.735 else 0.001
         stream.scale = (k, k, max(-b1, 0.001))
         stream.location = (0, 0, b1 / 2)
-        root.rotation_mode = "AXIS_ANGLE"
-        root.rotation_axis_angle = (math.pi * f, axis.x, axis.y, axis.z)
-        root.location.z = 1.0 + 0.16 * math.sin(math.pi * f)
+        root.rotation_euler = (math.pi * f, 0, 0)
 
-    return dict(objs=frame + [glass, sand_a, sand_b], animate=animate, still=0.3, samples=96)
+    return dict(objs=stand + frame + [glass, sand_a, sand_b], animate=animate, still=0.36, samples=96, plinth=True)
 
 
 def icon_win():
@@ -1737,45 +1819,63 @@ def icon_win():
         hands.append(stroke("handle", pts, 0.065, clay, caps=False))
     star = slab("star", star_pts(0.24, 0.115), 0.07, 0.012, teal())
     to_face(star, "-Y")
-    # wrap the star onto the cup wall (radius ~0.49 at its height) so its tips sit on the surface
-    rc = 0.52
-    for v in star.data.vertices:
-        v.co.y += rc - math.sqrt(max(rc * rc - v.co.x * v.co.x, 0.0))
-    star.location = (0, -rc - 0.01, 0.8)
-    star.data.transform(star.matrix_basis)
-    star.matrix_basis = Matrix.Identity(4)
-    # front of the trophy (star) turned toward the viewer's left like the R09 card face; handles at 90 deg
-    front = math.radians(28)
-    star.data.transform(Matrix.Rotation(front, 4, "Z"))
+    flat = [v.co.copy() for v in star.data.vertices]  # flat star in XZ, thickness along Y
+    rc = 0.52        # wrapped onto the cup wall (radius ~0.49 at its height) so its tips sit on the surface
+    front = math.radians(28)  # the trophy's front (star) turned toward the viewer's left like R09's card
+    place = Matrix.Rotation(front, 4, "Z")
+
+    def set_star(spin, s, out):
+        # rotate the flat star about its normal, scale it, wrap it onto the cup, push it out along the normal
+        ca, sa = math.cos(spin), math.sin(spin)
+        for v, c in zip(star.data.vertices, flat):
+            x = (c.x * ca - c.z * sa) * s
+            z = (c.x * sa + c.z * ca) * s
+            y = c.y + rc - math.sqrt(max(rc * rc - x * x, 0.0)) - rc - 0.01 - out
+            v.co = place @ Vector((x, y, z + 0.8))
+        star.data.update()
+
+    set_star(0.0, 1.0, 0.0)
     for h in hands:
-        h.data.transform(Matrix.Rotation(front, 4, "Z"))
+        h.data.transform(place)
     tj = parts([cup, join(hands, "handles"), star], trophy)
+    trophy.location.z = 0.46
 
     def animate(t):
-        trophy.location.z = 0.46 + 0.04 * (0.5 - 0.5 * math.cos(TAU * t))
-        trophy.rotation_euler = (0, 0, math.radians(6) * math.sin(TAU * t))
+        # trophy and plinth stay still; the star medallion pops off the cup (spring out, larger),
+        # turns one point (72 deg, same outline) and settles back into place
+        out = back_out((t - 0.06) / 0.24) * (1.0 - seg(t, 0.6, 0.92)) if t > 0.06 else 0.0
+        set_star(math.radians(72) * seg(t, 0.08, 0.86), 1.0 + 0.45 * out, 0.2 * out)
 
     return dict(objs=ped + tj, animate=animate, still=0.0, plinth=True)
 
 
 def icon_empty():
-    """No trades yet: an open, empty tray on the card plane with a plain teal pull on its front."""
-    root = empty("em_root", (0, 0, 0.0))
-    W, D, Hh = 2.0, 1.2, 0.42
-    tray = rbox("tray", (W, D, Hh), 0.035, mat("clay"), loc=(0, 0, Hh / 2))
-    hole = slab("hole", rrect_pts(W - 0.24, D - 0.24, 0.1), 0.8, 0.0, mat("clay_dark", rim=0.0))
-    hole.location = (0, 0, 0.14 + 0.4)
-    engrave(tray, hole)
-    badge = medallion("em_med", 0.13, 0.06, glyph=None)  # plain teal pull: nothing inside
-    to_face(badge, "-Y")
-    badge.location = (0.0, -D / 2 - 0.02, Hh / 2)
-    allm = parts([tray, badge], root)
+    """No trades yet: a cabinet whose drawer slides open to show it is empty, then closes. The cabinet
+    never moves; the drawer front carries the plain teal pull."""
+    root = empty("em_root")
+    W, D, H = 2.0, 1.2, 0.66
+    clay = mat("clay")
+    dark = mat("clay_dark", rim=0.0)
+    case = rbox("case", (W, D, H), 0.035, clay, loc=(0, 0, H / 2))
+    hole = rbox("hole", (W - 0.2, D + 0.08, H - 0.16), 0.0, dark, loc=(0, -0.16, H / 2))
+    engrave(case, hole)
+    drawer = empty("drawer", parent=root)
+    tw, td, th = W - 0.28, D - 0.2, H - 0.24
+    tray = rbox("tray", (tw, td, th), 0.02, clay, loc=(0, -D / 2 + td / 2 + 0.02, 0.1 + th / 2))
+    well = rbox("well", (tw - 0.14, td - 0.14, th), 0.0, dark, loc=(0, -D / 2 + td / 2 + 0.02, 0.1 + th / 2 + 0.06))
+    engrave(tray, well)
+    face = rbox("front", (W - 0.24, 0.07, H - 0.2), 0.022, clay, loc=(0, -D / 2 - 0.02, H / 2))
+    pull = medallion("em_med", 0.11, 0.06, glyph=None)
+    to_face(pull, "-Y")
+    pull.location = (0.0, -D / 2 - 0.08, H / 2)
+    moving = parts([tray, face, pull], drawer)
+    allm = parts([case], root) + moving
 
     def animate(t):
-        root.location.z = 0.05 + 0.05 * (0.5 - 0.5 * math.cos(TAU * t))
-        root.rotation_euler = (0, math.radians(1.5) * math.sin(TAU * t), 0)
+        # slides open (eased), holds so the empty inside reads, slides shut with a soft settle
+        drawer.location.y = -0.78 * (seg(t, 0.04, 0.4) - seg(t, 0.56, 0.94))
 
-    return dict(objs=allm, animate=animate, still=0.0)
+    return dict(objs=allm, animate=animate, still=0.45)
 
 
 ICONS = {

@@ -24,24 +24,41 @@ export function webglAvailable() {
 }
 
 // ------------------------------------------------------------------ palettes (dark = R09 slate clay, light = R10 white clay + line art)
+const CAP_BV_D = 0.06;   // cap bevel (dark); the light theme uses 0.45x, as make_icons tightens bevels for Freestyle
+const SLAB_BV_D = 0.07;  // plinth bevel (dark)
+// The make_icons.py palette and rig, used as they are, so the diorama and the icons come from one hand:
+// albedos (clay, clay_dark, teal; light: white clay and deep teal) lit by the icon rig's flat ambient + one key
+// (radiance = albedo x (amb + sun x max(0, n.key))): the lit -Z..+Z face renders at the albedo, the top ~0.81x
+// and the shaded +X face ~0.615x in linear light (dark). blender/scene_gt.py renders this same diorama with the
+// rig itself; cook/lab/matdelta.mjs compares the two region by region.
+const RIGS = {
+  // make_icons KEY_DIR / KEY_DIR_LIGHT, Blender (x, y, z) -> three.js (x, z, -y); amb = FLAT + WORLD, sun = SUN / pi
+  dark: { key: new THREE.Vector3(-0.30, 0.43, 0.85).normalize(), amb: 0.45 + 0.165, sun: 1.42 / Math.PI, rim: 0.15 },
+  light: { key: new THREE.Vector3(-0.25, 0.83, 0.50).normalize(), amb: 0.86 + 0.06, sun: 0.36 / Math.PI, rim: 0 },
+};
 const PALETTES = {
   dark: {
-    slab: { top: '#394649', left: '#2a3436', right: '#1e2628' },
-    tower: { top: '#d3dfe1', left: '#a9bbbe', right: '#768a8e' },
-    cap: { top: '#4cc3b8', left: '#219890', right: '#16706a' },
-    rim: '#eef6f7', rimK: 0.42, slabRimK: 0.12, edge: '#cfe0e2', edgeA: 0.2, slabEdgeA: 0.16, hull: null, lineA: 0,
+    // R09: towers in clay, the plinth one step down the ramp (clay_dark, the engraved-panel slate) so the
+    // towers stay the subject, the leader's cap in the one matte teal; rim lines on key-facing bevels
+    slab: '#71858a', tower: '#8ea2a5', cap: '#219b97', capRim: 0.55,
+    rim: '#ffffff', edge: '#cfe0e2', edgeA: 0, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0,
     ghost: '#c3d0d2', ghostA: 0.62,
-    contact: 0.78, cast: 0.16, ground: 0.72, ao: 0.36, sideK: 0.1, gradK: 0.02,
+    contact: 0.1, ground: 0.2, ao: 0.07, seamA: 0.3, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
   light: {
-    slab: { top: '#e6eeee', left: '#d2dcdc', right: '#b9c7c7' },
-    tower: { top: '#ffffff', left: '#eef3f3', right: '#cfd9d9' },
-    cap: { top: '#5fb3aa', left: '#3a938b', right: '#2b736d' },
-    rim: '#ffffff', rimK: 0.3, slabRimK: 0.1, edge: '#3f6b6d', edgeA: 0.75, slabEdgeA: 0.55, hull: '#3f6b6d', lineA: 0.7,
-    ghost: '#2f5f62', ghostA: 0.7,
-    contact: 0.5, cast: 0.1, ground: 0.34, ao: 0.2, sideK: 0.06, gradK: 0.015,
+    // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
+    // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
+    slab: '#f4f6f6', tower: '#f4f6f6', cap: '#1f5a5e', capRim: 0,
+    rim: '#ffffff', edge: '#97a2a4', edgeA: 1, slabEdgeA: 1, hull: '#97a2a4', lineA: 1, linePx: 1.3,
+    ghost: '#5d7173', ghostA: 0.75,
+    contact: 0.05, ground: 0.22, ao: 0.03, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
 };
+/** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
+function tones(hex, rig) {
+  const lit = (n) => '#' + new THREE.Color(hex).multiplyScalar(rig.amb + rig.sun * Math.max(0, n.dot(rig.key))).getHexString();
+  return { alb: hex, top: lit(new THREE.Vector3(0, 1, 0)), left: lit(new THREE.Vector3(0, 0, 1)), right: lit(new THREE.Vector3(1, 0, 0)) };
+}
 
 // ------------------------------------------------------------------ fixed geometry (world units)
 const DEG = Math.PI / 180;
@@ -52,9 +69,7 @@ const FWD = new THREE.Vector3(Math.sin(BASE_YAW * DEG), 0, Math.cos(BASE_YAW * D
 const TW = 0.9;          // tower footprint
 const TR = 0.12;         // tower corner radius
 const CAP_H = 0.2;       // cap slab height
-const CAP_BV = 0.06;     // cap bevel
 const SLAB_T = 0.26;     // plinth thickness
-const SLAB_BV = 0.07;    // plinth bevel
 const H_MIN = 0.3;       // tower height at the bottom of the money domain
 const H_SPAN = 3.4;      // tower height across the money domain
 // a round plinth just big enough for the two towers: no empty corners, the same footprint from any turn
@@ -165,6 +180,10 @@ function shadowPlane(size, tex, opacity, order = 0) {
 }
 
 // ------------------------------------------------------------------ clay material: three tones blended by the normal
+// The icon rig in one fragment: every face gets its measured tone (top / lit +Z / shaded +X), blended by the
+// normal so bevels and rounded corners shade smoothly; the slab top also takes the key light's cast shadows of
+// the towers (the GT's long, crisp-edged bands, widening with distance like the 8 degree sun), and up-facing
+// bevels that face the key catch make_icons' thin rim (dark theme only).
 const VS = `
 varying vec3 vN; varying vec3 vW;
 void main() {
@@ -174,42 +193,54 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const FS = `
-uniform vec3 uTop; uniform vec3 uLeft; uniform vec3 uRight; uniform vec3 uRimCol;
-uniform float uRim, uFloor, uAO, uSideK, uGradK; uniform vec2 uGrad;
+uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey;
+uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR;
+uniform vec4 uTw[2];   // per tower: x, z, height above the slab top, footprint half-size
 varying vec3 vN; varying vec3 vW;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+float sdRound(vec2 p, float a, float r) { vec2 q = abs(p) - vec2(a - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+// 1 where tower t blocks the key: march up the ray toward the key and test the footprint at each height
+float towerShadow(vec2 p, vec4 t) {
+  vec2 L = uKey.xz / uKey.y;
+  float s = 0.0;
+  for (int k = 0; k <= 24; k++) {
+    float h = t.z * float(k) / 24.0;
+    float pen = 0.012 + h * 0.07;     // the 8 degree sun: the penumbra widens with distance from the caster
+    s = max(s, 1.0 - smoothstep(-pen, pen, sdRound(p - t.xy + L * h, t.w, 0.12)));
+  }
+  return s;
+}
 void main() {
   vec3 n = normalize(vN);
-  vec3 p = max(n, 0.0), q = max(-n, 0.0);
-  // top, lit left (+z) and shaded right (+x) faces; the hidden sides borrow the shade
-  vec3 c = uTop * p.y * p.y + uLeft * p.z * p.z + uRight * p.x * p.x + uRight * 0.7 * dot(q, q);
+  float ndl = max(dot(n, uKey), 0.0);
+  // a little sky occlusion at the foot of a wall (the rig's small world term)
   float side = 1.0 - abs(n.y);
-  float h = vW.y - uFloor;
-  // contact occlusion at the foot of a wall, and a faint lift toward the top of a tall face
-  c *= mix(1.0, mix(1.0 - uAO, 1.0, smoothstep(0.0, 0.7, h)), side);
-  c *= 1.0 + uSideK * side * (smoothstep(0.0, 3.2, h) - 0.5);
-  // a top face falls off gently from the lit back-left corner to the front-right
-  if (n.y > 0.9) c *= 1.0 + uGradK * dot(vW.xz, uGrad);
-  // rounded edges that face up catch the key light: the thin bright rim of the R09 badge
+  float amb = uAmb * mix(1.0, mix(1.0 - uAO, 1.0, smoothstep(0.0, 0.5, vW.y - uFloor)), side);
+  // the towers' cast shadows on the slab top (clipped to the disc: the ground never takes the key)
+  if (uShadow > 0.5 && n.y > 0.9 && length(vW.xz) < uDiscR) ndl *= 1.0 - max(towerShadow(vW.xz, uTw[0]), towerShadow(vW.xz, uTw[1]));
+  // make_icons' rim: a bevel (above or below) facing the key lifts its colour halfway to white and glows a
+  // little; the rounded vertical corners are wider than the rig's rim distance, so like the GT they get none
   float m = max(abs(n.x), max(abs(n.y), abs(n.z)));
-  float bev = smoothstep(0.03, 0.2, 1.0 - m) * smoothstep(0.12, 0.45, n.y);
-  c += uRimCol * bev * uRim;
-  gl_FragColor = vec4(enc(c), 1.0);
+  float k = uRim * smoothstep(0.03, 0.35, 1.0 - m) * smoothstep(0.05, 0.3, abs(n.y)) * smoothstep(-0.05, 0.35, dot(n, uKey));
+  vec3 alb = mix(uAlb, (uAlb + uRimCol) * 0.5, k);
+  gl_FragColor = vec4(enc(alb * (amb + 0.9 * k + uSun * ndl)), 1.0);
 }`;
-const LIGHT_XZ = new THREE.Vector2(-(RIGHT.x + FWD.x), -(RIGHT.z + FWD.z)).normalize(); // toward the key, on the ground
-function clay(tones, pal, extra = {}) {
+function clay(hex, pal, rim, extra = {}) {
+  const rig = pal.rig;
   return new THREE.ShaderMaterial({
     vertexShader: VS, fragmentShader: FS,
     uniforms: {
-      uTop: { value: new THREE.Color(tones.top) }, uLeft: { value: new THREE.Color(tones.left) }, uRight: { value: new THREE.Color(tones.right) },
-      uRimCol: { value: new THREE.Color(pal.rim) }, uRim: { value: pal.rimK },
-      uFloor: { value: -10 }, uAO: { value: 0 }, uSideK: { value: 0 }, uGradK: { value: 0 }, uGrad: { value: LIGHT_XZ.clone() },
+      uAlb: { value: new THREE.Color(hex) }, uRimCol: { value: new THREE.Color(pal.rim) }, uKey: { value: rig.key.clone() },
+      uAmb: { value: rig.amb }, uSun: { value: rig.sun }, uRim: { value: rig.rim * rim },
+      uFloor: { value: -10 }, uAO: { value: 0 }, uShadow: { value: 0 }, uDiscR: { value: 0 },
+      uTw: { value: [new THREE.Vector4(), new THREE.Vector4()] },
       ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
     },
   });
 }
-function setTones(mat, tones) {
-  mat.uniforms.uTop.value.set(tones.top); mat.uniforms.uLeft.value.set(tones.left); mat.uniforms.uRight.value.set(tones.right);
+function setClay(mat, hex, pal, rim) {
+  mat.uniforms.uAlb.value.set(hex);
+  mat.uniforms.uRim.value = pal.rig.rim * rim;
 }
 
 // ------------------------------------------------------------------ shared core: camera, layout, domain, anchors
@@ -368,7 +399,7 @@ class GLTowers extends Core {
     this.hulls.push({ mesh, h, axes });
   }
   applyLines() {
-    const off = (this.upp || 0.01) * 1.0;
+    const off = (this.upp || 0.01) * (this.pal.linePx || 1);
     for (const { mesh, h, axes } of this.hulls) {
       const bb = mesh.geometry.boundingBox, c = new THREE.Vector3(), s = new THREE.Vector3();
       bb.getCenter(c); bb.getSize(s);
@@ -408,7 +439,7 @@ class GLTowers extends Core {
     t.material.dashSize = px * 5; t.material.gapSize = px * 4;
   }
   build() {
-    const pal = PALETTES[this.theme];
+    const pal = { ...PALETTES[this.theme], rig: RIGS[this.theme] };
     this.pal = pal;
     if (this.root) {
       this.scene.remove(this.root);
@@ -421,18 +452,32 @@ class GLTowers extends Core {
     this.hulls = [];
     const root = (this.root = new THREE.Group());
     this.scene.add(root);
-    const L = this.L, D = L.R * 2;
+    const L = this.L, D = L.R * 2, SBV = pal.slabBv, CBV = pal.capBv;
 
-    // the plinth: a flat round slab, a thin lit bevel, a tight ground shadow; no ramps, nothing raised on it
-    const slab = new THREE.Mesh(block(D, D, SLAB_T, L.R, SLAB_BV, 72), clay(pal.slab, { ...pal, rimK: pal.slabRimK }, { uGradK: pal.gradK / L.R }));
+    // the plinth: a flat round slab, a thin lit bevel, the towers' cast shadows on its top, a soft ground shadow
+    this.slabMat = clay(pal.slab, pal, 0.6, { uShadow: 1, uDiscR: L.R - SBV * 0.5 });
+    const slab = new THREE.Mesh(block(D, D, SLAB_T, L.R, SBV, 72), this.slabMat);
     root.add(slab);
     this.addHull(slab, 'xyz');
-    const gs = shadowPlane(D * 1.45, blurTexture(0.72, 0.72, 0.36, 0.04), pal.ground, -1);
-    gs.position.set(0.1 * FWD.x, -0.002, 0.1 * FWD.z);
+    // dark: make_icons' overhead contact light (a tight shadow straight below); light: R10's drop shadow,
+    // the slab hovering over the ground so the shadow spreads and falls toward the viewer, below-right
+    // (the light rig's contact light is soft and 53 degrees up, so the towers' share of the shadow stretches it
+    // toward the viewer: the plane turns to the iso axes and is longer along FWD)
+    const lightTheme = this.theme === 'light';
+    const gs = lightTheme
+      ? shadowPlane(D * 1.8, blurTexture(0.56, 0.66, 0.28, 0.09), pal.ground, -1)
+      : shadowPlane(D * 1.45, blurTexture(0.7, 0.7, 0.35, 0.05), pal.ground, -1);
+    if (lightTheme) gs.rotation.z = BASE_YAW * DEG;
+    gs.position.set(lightTheme ? 0.25 * FWD.x : 0, -0.002, lightTheme ? 0.25 * FWD.z : 0);
     root.add(gs);
-    const rimLoop = this.line(rrLoop(D - 2 * SLAB_BV, D - 2 * SLAB_BV, L.R - SLAB_BV, SLAB_T + 0.002, 72), pal.edge, pal.slabEdgeA);
-    rimLoop.renderOrder = 2;
-    root.add(rimLoop);
+    if (pal.slabEdgeA) {
+      // R10: Freestyle outlines the crease where the slab top meets its bevel
+      const rimLoop = this.line(rrLoop(D - 2 * SBV, D - 2 * SBV, L.R - SBV, SLAB_T + 0.002, 72), pal.edge, pal.slabEdgeA);
+      rimLoop.renderOrder = 2;
+      root.add(rimLoop);
+      // and the crease at the foot of the side band, where the lower bevel turns under
+      root.add(this.line(rrLoop(D + 0.004, D + 0.004, L.R + 0.002, SBV, 96), pal.edge, pal.slabEdgeA));
+    }
 
     // the two towers
     this.towers = {};
@@ -440,31 +485,36 @@ class GLTowers extends Core {
       const p = this.towerPos(id);
       const g = new THREE.Group();
       g.position.set(p.x, SLAB_T, p.z);
-      // a tight contact shadow hugging the base, and a short soft cast falling away from the key
-      const contact = shadowPlane(TW * 1.5, blurTexture(0.66, 0.66, 0.12, 0.03), pal.contact, 1);
+      // a faint contact darkening hugging the base (the rig's sky occlusion); the key's cast shadow is in the slab shader
+      const contact = shadowPlane(TW * 1.4, blurTexture(0.7, 0.7, 0.14, 0.035), pal.contact, 1);
       contact.position.y = 0.003;
-      const cast = shadowPlane(TW * 2.2, blurTexture(0.5, 0.5, 0.14, 0.08), pal.cast, 1);
-      cast.position.set(RIGHT.x * 0.22 - FWD.x * 0.1, 0.002, RIGHT.z * 0.22 - FWD.z * 0.1);
-      const bodyMat = clay(pal.tower, pal, { uFloor: SLAB_T, uAO: pal.ao, uSideK: pal.sideK });
+      const bodyMat = clay(pal.tower, pal, 1, { uFloor: SLAB_T, uAO: pal.ao });
       const body = new THREE.Mesh(block(TW, TW, 1, TR, 0, 12), bodyMat);
-      const capMat = clay(pal.tower, pal);
-      const cap = new THREE.Mesh(block(TW, TW, CAP_H, TR, CAP_BV, 12), capMat);
-      // the cap's top edge: a thin light line (dark) or the R10 outline (light)
-      const capLine = this.line(rrLoop(TW - 2 * CAP_BV, TW - 2 * CAP_BV, Math.max(0.01, TR - CAP_BV), CAP_H + 0.002, 6), pal.edge, pal.edgeA);
+      const capMat = clay(pal.tower, pal, 1);
+      const cap = new THREE.Mesh(block(TW, TW, CAP_H, TR, CBV, 12), capMat);
+      // the cap's top edge: the R10 outline (light); dark draws no line, the shader rim carries the edge
+      const capLine = this.line(rrLoop(TW - 2 * CBV, TW - 2 * CBV, Math.max(0.01, TR - CBV), CAP_H + 0.002, 6), pal.edge, pal.edgeA);
+      capLine.visible = pal.edgeA > 0;
       cap.add(capLine);
+      // the cap seam: an R10 outline (light); in the dark the rim catches the seam's lower edge as a thin light line
+      if (pal.lineA) {
+        // Freestyle draws both: the crease where the cap wall starts above its lower bevel, and the seam on the body
+        cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, CBV, 6), pal.edge, pal.lineA));
+        cap.add(this.line(rrLoop(TW + 0.006, TW + 0.006, TR, 0.0, 6), pal.edge, pal.lineA));
+      }
+      else if (pal.seamA) cap.add(this.line(rrLoop(TW + 0.004, TW + 0.004, TR, 0.004, 6), pal.rim, pal.seamA));
       const ghost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
         color: pal.ghost, transparent: true, opacity: pal.ghostA, dashSize: 0.05, gapSize: 0.04, depthWrite: false,
       }));
       ghost.renderOrder = 8;
       ghost.visible = false;
-      g.add(cast, contact, body, cap, ghost);
+      g.add(contact, body, cap, ghost);
       this.addHull(body, 'xz');
       this.addHull(cap, 'xyz');
       if (pal.lineA) {
-        // R10 line art: the base outline and the front vertical edge
+        // R10 line art: the foot where the tower meets the slab (a crease Freestyle draws); the rounded
+        // vertical corners are smooth, so like the GT they get no line, only the silhouette
         body.add(this.line(rrLoop(TW, TW, TR, 0.004, 6), pal.edge, pal.lineA));
-        const cx = TW / 2 - TR * (1 - Math.SQRT1_2);
-        body.add(this.line([new THREE.Vector3(cx, 0, cx), new THREE.Vector3(cx, 1, cx)], pal.edge, pal.lineA * 0.8, false));
       }
       root.add(g);
       this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, capLine, gh: -1, gyaw: null };
@@ -483,8 +533,7 @@ class GLTowers extends Core {
       const top = tops[id] - SLAB_T;
       t.body.scale.y = Math.max(0.05, top - CAP_H + 0.02);
       t.cap.position.y = top - CAP_H;
-      setTones(t.capMat, leader === id ? pal.cap : pal.tower);
-      t.capLine.material.opacity = leader === id && !pal.lineA ? pal.edgeA * 0.6 : pal.edgeA;
+      if (leader === id) setClay(t.capMat, pal.cap, pal, pal.capRim); else setClay(t.capMat, pal.tower, pal, 1);
       const other = tops[id === 'fund' ? 'hold' : 'fund'];
       const short = other - tops[id];
       const show = leader && leader !== id && short > 0.02;
@@ -494,6 +543,11 @@ class GLTowers extends Core {
         const gh = Math.round((short - 0.004) * 1000) / 1000;
         if (gh !== t.gh || this.yaw !== t.gyaw) { t.gh = gh; t.gyaw = this.yaw; this.ghostGeometry(t.ghost, gh); }
       }
+    }
+    // the slab shader's casters: each tower's position, height above the slab top and footprint half-size
+    for (const [k, id] of ['fund', 'hold'].entries()) {
+      const p = this.towerPos(id);
+      this.slabMat.uniforms.uTw.value[k].set(p.x, p.z, tops[id] - SLAB_T, TW / 2);
     }
     if (this.hulls.length) this.applyLines();
     this.dirty = true;
@@ -523,7 +577,10 @@ class SVGTowers extends Core {
     this.svg.setAttribute('aria-hidden', 'true');
     container.prepend(this.svg);
   }
-  build() { this.pal = PALETTES[this.theme]; this.towers = true; this.built = this.mode + '|' + this.theme; this.apply(); }
+  build() {
+    const P = PALETTES[this.theme], rig = RIGS[this.theme];
+    this.pal = { ...P, rig, slab: tones(P.slab, rig), tower: tones(P.tower, rig), cap: tones(P.cap, rig) };
+    this.towers = true; this.built = this.mode + '|' + this.theme; this.apply(); }
   applyDomain() { this.dirty = true; }
   apply() { this.leader = this.computeLeader(this.vals.f, this.vals.h); this.dirty = true; }
   resize(w, h) { this.size = { w, h }; this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); this.dirty = true; }

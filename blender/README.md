@@ -61,24 +61,29 @@ In a page, serve both so reduced motion gets the still:
 
 | name | subject | loop |
 |------|---------|------|
-| trend | three rising bars on a plinth, teal chart arrow whose tail rests on the plinth | arrow draws itself up, holds, then wipes into its tip |
-| behind | the same plinth with bars stepping down, the same teal arrow falling | same draw-on loop, downward (direction carries the meaning, one accent) |
-| meanrev | half-pipe block on a plinth with an engraved centre mark, teal wheel with an upright white mean line | kicked off-centre, rolls back and forth with a decaying swing, settles on the mark |
-| hold | safe, door on the card plane, engraved door groove, hinges, handle | teal combination dial turns, door stays shut |
-| coin-btc / coin-eth / coin-sol | slate coin on edge (card plane), thin crisp rim, shallow engraved ring, raised teal glyph | one eased 360 spin on the vertical axis |
-| gold | trapezoid ingot in the set's slate, long axis on the card plane, muted ochre assay stamp in the top recess | slow float and slight yaw |
+| trend | three rising bars (a still staircase) on a plinth, teal chart arrow whose tail rests on the plinth | the arrow draws itself up the steps; as its tip lands, the top step lights (a teal tile springs open on it); the arrow wipes into its tip and the tile closes |
+| behind | the same plinth with bars stepping down, the same teal arrow falling | same loop, downward: the arrow steps down and the lowest step lights (direction carries the meaning, one accent) |
+| meanrev | half-pipe block on a plinth with an engraved centre mark, teal wheel with an upright white mean line | rests on the mark, rolls up the right wall (off the mean), is released with zero speed at the top, rolls back through the centre with a damped swing and settles on the mark |
+| hold | safe, door on the card plane, engraved door groove, hinges, lever handle on a round boss | the safe never moves: the teal dial is turned right, left, right (net zero), then the handle clicks a quarter turn with a small overshoot, holds, returns |
+| coin-btc / coin-eth / coin-sol | slate coin on edge (card plane), thin crisp rim, shallow engraved ring, raised teal glyph | no spin: the coin tilts 10 deg toward the viewer and back while a matte glint crosses its face at an even pace (light theme: a pale-teal sheen, white on white would not show) |
+| gold | trapezoid ingot in the set's slate, long axis on the card plane, muted ochre assay stamp in the top recess | the ingot stays put; a glint sweeps along it and over the stamp |
 | live | small monitor on a plinth, turned 24 deg toward the viewer, matte teal screen with a white heartbeat trace | patient-monitor sweep: a round head redraws the trace left to right, the oldest part wipes ahead of it (seamless by construction), no glow |
-| coin-btc-face / coin-eth-face / coin-sol-face | legible coin for 40-56 px: face turned to 18 deg off the camera and tipped back 14 deg, crisp raised slate rim, matte teal field, bold white glyph at 55% of the face diameter (Segoe UI Black for U+20BF, heavier SOL bars) | rest, then one tilt out and back while a matte glint band crosses the face (no emission above the material's white) |
-| gold-face | ingot turned toward the camera and tipped 16 deg so its top faces the viewer, large ochre stamp with a raised white "Au" | same tilt + glint over the stamp |
-| warmup | hourglass with square caps and thick posts, frosted slate-tint bulbs, opaque matte teal sand | sand drains, glass flips 180 degrees |
-| win | chunky trophy on a square plinth, raised teal star wrapped onto the cup (its own accent, no check) | gentle bob and yaw |
-| paper | lanyard ID card (R09 composition, CR80 proportions) with engraved note lines and the teal check | slight sway |
-| empty | open, empty tray on the card plane, plain teal pull on its front | slow float |
+| coin-btc-face / coin-eth-face / coin-sol-face | legible coin for 40-56 px: face turned to 18 deg off the camera and tipped back 14 deg, crisp raised slate rim, matte teal field, bold white glyph at 55% of the face diameter (Segoe UI Black for U+20BF, heavier SOL bars) | rest, then a 10 deg tilt out and back (no spin) while a matte glint band crosses the face at an even pace (light theme: a pale-teal sheen on the white rim) |
+| gold-face | the face-coin disc and rim with a muted ochre field and a bold white "Au" | same 10 deg tilt + glint as the face coins |
+| warmup | hourglass with square caps and thick posts, frosted slate-tint bulbs, opaque matte teal sand, hung on axle pins in a still stand (base + two uprights) | sand drains into the lower bulb at an even pace, then the glass turns over on its axle inside the stand (the stand never moves) |
+| win | chunky trophy on a square plinth, raised teal star wrapped onto the cup (its own accent, no check) | trophy and plinth still: the star pops off the cup (springs out, 1.45x), turns one point (72 deg, same outline) and settles back |
+| paper | lanyard ID card (R09 composition, CR80 proportions) with engraved note lines and the teal check | the lanyard loop stays still; the badge and its clip swing from the clip pivot in the card plane, a nudged damped pendulum at rest before the loop ends |
+| empty | cabinet with one drawer, plain teal pull on the drawer front | the cabinet never moves: the drawer slides open, holds so its empty inside reads, slides shut |
 
 Glyphs come from real outlines: the Bitcoin sign is U+20BF from Segoe UI Bold (fallback: Arial Bold
 "B") extruded as a text object and tilted 14 deg like the logo; ETH is the official mark's kite and
 chevron (SVG coordinates, 256 x 417) with a raised centre ridge so the two facets shade apart; SOL is
 the official three bars with the logo's end cut (offset 0.75 x bar height) and alternating lean.
+
+Motion rule (r10): every loop is ONE readable mechanism (a part turns, slides, lifts, fills or a glint
+sweeps) on a still body or slab; nothing floats, bobs or wobbles as a whole, and no full spins. Each loop
+is timed so the six critic frames (0, 1/6 ... 5/6 of the loop) show six different states of that mechanism,
+eased (smoother-step, or a small back-out overshoot for a click), seamless at the wrap.
 
 ## Shared rig (why it looks like R09)
 
