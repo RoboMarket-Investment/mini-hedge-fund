@@ -35,9 +35,8 @@
         <i class="dot"></i>
       </span>
       <span id="mode-label">Connecting</span>
-      <i class="sep" aria-hidden="true"></i>
-      <span class="paper" title="Paper money: no real money is ever used">Paper</span>
     </span>
+    <span class="paper-b" title="Paper money: no real money is ever used">Paper</span>
     <button id="theme-btn" class="icon-btn" type="button" aria-label="Theme: automatic. Switch theme">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"></path></svg>
     </button>
@@ -59,8 +58,7 @@
       <span class="fresh" id="fresh" hidden></span>
     </div>
     <div class="hero flat" id="hero" data-shot="hero">
-      <div class="h-when" id="h-when"></div>
-      <div class="h-num num" id="h-num" title="Percentage points: the fund's return minus buy-and-hold's over the period shown"></div>
+      <div class="h-num num" id="h-num" title="In percentage points: the fund's return minus buy-and-hold's over the period shown"></div>
       <div class="h-verb" id="h-verb"></div>
       <div class="h-usd num" id="h-usd"></div>
       <span class="sr-only" id="verdict-sr" aria-live="polite"></span>
@@ -72,13 +70,12 @@
         <svg class="o-dim" id="o-dim" aria-hidden="true"></svg>
         <div class="o-gap" id="o-gap"></div>
         <div class="o-trophy" id="o-trophy"></div>
-        <div class="o-tag f" id="o-tag-f">Fund</div>
-        <div class="o-tag h" id="o-tag-h">Hold</div>
-        <div class="o-water num" id="o-water">Start</div>
+        <div class="o-tag f" id="o-tag-f"><i class="sw" aria-hidden="true"></i><span>Fund</span></div>
+        <div class="o-tag h" id="o-tag-h"><i class="sw" aria-hidden="true"></i><span>Hold</span></div>
       </div>
       <div class="scrub" id="scrub" hidden title="Fund against buy-and-hold over the period. Point or drag to look back.">
-        <svg class="sc-svg" id="sc-svg" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <i class="sc-cur" id="sc-cur" aria-hidden="true"><i class="sc-dot"></i></i>
+        <svg class="sc-svg" id="sc-svg" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <i class="sc-cur" id="sc-cur" aria-hidden="true"><i class="sc-hdot"></i><i class="sc-dot"></i></i>
         <span class="sc-flag num" id="sc-flag" aria-hidden="true"></span>
         <div class="sc-ends"><span id="sc-t0"></span><span class="r" id="sc-t1">Now</span></div>
       </div>
@@ -123,10 +120,13 @@
 
 <footer>
   <div class="wrap">
-    <p class="f-main">Paper trading for learning. Not financial advice.</p>
-    <span class="spacer"></span>
-    <button type="button" class="btn ghost" id="reset-btn">Reset fund</button>
-    <p class="f-meta"><span id="footer-src">Prices: Kraken, Coinbase, Swissquote public feeds</span><span id="footer-meta" class="num"></span></p>
+    <div class="f-text">
+      <p class="f-main">Paper trading for learning. Not financial advice.</p>
+      <p class="f-meta"><span id="footer-src">Prices: Kraken, Coinbase, Swissquote public feeds</span><span id="footer-meta" class="num"></span></p>
+    </div>
+    <button type="button" class="btn danger-q" id="reset-btn" title="Wipes the paper fund and starts again. Asks first.">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.8v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>Reset fund
+    </button>
   </div>
 </footer>
 

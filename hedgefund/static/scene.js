@@ -26,20 +26,20 @@ export function webglAvailable() {
 // ------------------------------------------------------------------ palettes (dark = R09 slate clay, light = R10 white clay + line art)
 const PALETTES = {
   dark: {
-    slab: { top: '#334043', left: '#283234', right: '#1d2526' },
+    slab: { top: '#394649', left: '#2a3436', right: '#1e2628' },
     tower: { top: '#d3dfe1', left: '#a9bbbe', right: '#768a8e' },
     cap: { top: '#4cc3b8', left: '#219890', right: '#16706a' },
-    rim: '#eef6f7', rimK: 0.42, edge: '#cfe0e2', edgeA: 0.2, slabEdgeA: 0.1, hull: null, lineA: 0,
-    ghostDown: '#ff7a68', ghostUp: '#3fcf8e', ghostFill: 0.13, ghostEdge: 0.9, water: '#e8f0f1', waterLine: 0.75,
-    contact: 0.7, cast: 0.3, ground: 0.7, ao: 0.32, sideK: 0.1, gradK: 0.06,
+    rim: '#eef6f7', rimK: 0.42, slabRimK: 0.12, edge: '#cfe0e2', edgeA: 0.2, slabEdgeA: 0.16, hull: null, lineA: 0,
+    ghost: '#c3d0d2', ghostA: 0.62,
+    contact: 0.78, cast: 0.16, ground: 0.72, ao: 0.36, sideK: 0.1, gradK: 0.02,
   },
   light: {
-    slab: { top: '#e9eeee', left: '#d9e1e1', right: '#c3cece' },
-    tower: { top: '#ffffff', left: '#eef2f2', right: '#d2dada' },
+    slab: { top: '#e6eeee', left: '#d2dcdc', right: '#b9c7c7' },
+    tower: { top: '#ffffff', left: '#eef3f3', right: '#cfd9d9' },
     cap: { top: '#5fb3aa', left: '#3a938b', right: '#2b736d' },
-    rim: '#ffffff', rimK: 0.3, edge: '#8ea3a3', edgeA: 0.85, slabEdgeA: 0.7, hull: '#93a8a8', lineA: 0.75,
-    ghostDown: '#c4402f', ghostUp: '#12824c', ghostFill: 0.1, ghostEdge: 1, water: '#1f5a5e', waterLine: 0.75,
-    contact: 0.34, cast: 0.16, ground: 0.3, ao: 0.16, sideK: 0.06, gradK: 0.045,
+    rim: '#ffffff', rimK: 0.3, slabRimK: 0.1, edge: '#3f6b6d', edgeA: 0.75, slabEdgeA: 0.55, hull: '#3f6b6d', lineA: 0.7,
+    ghost: '#2f5f62', ghostA: 0.7,
+    contact: 0.5, cast: 0.1, ground: 0.34, ao: 0.2, sideK: 0.06, gradK: 0.015,
   },
 };
 
@@ -53,14 +53,14 @@ const TW = 0.9;          // tower footprint
 const TR = 0.12;         // tower corner radius
 const CAP_H = 0.2;       // cap slab height
 const CAP_BV = 0.06;     // cap bevel
-const SLAB_T = 0.3;      // plinth thickness
+const SLAB_T = 0.26;     // plinth thickness
 const SLAB_BV = 0.07;    // plinth bevel
 const H_MIN = 0.3;       // tower height at the bottom of the money domain
 const H_SPAN = 3.4;      // tower height across the money domain
-const FRONT = (TW / 2) * (Math.sin(BASE_YAW * DEG) + Math.cos(BASE_YAW * DEG)); // a tower's front corner, along FWD
+// a round plinth just big enough for the two towers: no empty corners, the same footprint from any turn
 const LAYOUTS = {
-  wide: { d: 1.9, slab: 4.5, r: 0.45, span: H_SPAN },
-  stacked: { d: 1.15, slab: 3.25, r: 0.36, span: H_SPAN * 1.02 }, // phones: shorter towers, so the scene fits under the answer
+  wide: { d: 1.0, R: 1.94, span: H_SPAN },
+  stacked: { d: 1.04, R: 1.96, span: H_SPAN * 0.86 },
 };
 
 function camDir(yawDeg, elevDeg = ELEV) {
@@ -73,6 +73,7 @@ function rrShape(w, d, r) {
   const s = new THREE.Shape();
   const x = -w / 2, y = -d / 2;
   r = Math.min(r, w / 2, d / 2);
+  if (Math.abs(w - d) < 1e-6 && r >= w / 2 - 1e-6) { s.absarc(0, 0, w / 2, 0, Math.PI * 2, false); return s; } // a true circle
   s.moveTo(x + r, y);
   s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
   s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
@@ -226,7 +227,6 @@ class Core {
     this.k = 1;
     this.yaw = 0;
     this.pitch = 0;
-    this.startOn = false;
     this.leader = null;
     this.dirty = true;
     this.setView(0, 0);
@@ -256,13 +256,18 @@ class Core {
     this.k = this.L.span / Math.max(1e-9, dom.hi - dom.lo);
     this.dirty = true;
   }
+  /** The plinth's rim as world points at height y. */
+  rim(y, n = 48) {
+    const R = this.L.R, out = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push(new THREE.Vector3(Math.cos(a) * R, y, Math.sin(a) * R)); }
+    return out;
+  }
   /** Frame the plinth and the tallest tower of the series inside the box, with pixel padding (at rest). */
   fit() {
     const ky = this.yaw, kp = this.pitch;
     if (ky || kp) this.setView(0, 0);
-    const S = this.L.slab / 2, top = this.H(this.dom.max);
-    const pts = [];
-    for (const y of [0, SLAB_T]) for (const x of [-S, S]) for (const z of [-S, S]) pts.push(new THREE.Vector3(x, y, z));
+    const top = this.H(this.dom.max);
+    const pts = [...this.rim(0, 32), ...this.rim(SLAB_T, 32)];
     for (const id of ['fund', 'hold']) {
       const t = this.towerPos(id);
       for (const x of [-TW / 2, TW / 2]) for (const z of [-TW / 2, TW / 2]) pts.push(new THREE.Vector3(t.x + x, top, t.z + z));
@@ -273,7 +278,7 @@ class Core {
     const { w, h } = this.size, pad = this.pad;
     const aw = Math.max(40, w - pad.l - pad.r), ah = Math.max(40, h - pad.t - pad.b);
     const u = Math.max((x1 - x0) / aw, (y1 - y0) / ah);
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const cx = (x0 + x1) / 2;
     const cam = this.camera;
     // centred horizontally; vertically the scene sits on the bottom padding, so spare room stays above the towers
     cam.left = cx - (pad.l + aw / 2) * u; cam.right = cam.left + w * u;
@@ -288,27 +293,51 @@ class Core {
     const diffPct = ((f - h) / (this.dom.start || 1)) * 100;
     return Math.abs(diffPct) < 0.005 ? null : f > h ? 'fund' : 'hold';
   }
+  /** A tower's four vertical edges as screen points at height y, sorted left to right. */
+  edges(id, y) {
+    const t = this.towerPos(id), a = TW / 2 - TR * 0.3;
+    return [[-a, -a], [a, -a], [a, a], [-a, a]].map(([x, z]) => this.project(new THREE.Vector3(t.x + x, y, t.z + z))).sort((p, q) => p.x - q.x);
+  }
   /** Screen points for the HTML overlay, for the current values and view. */
   anchors() {
     const P = (x, y, z) => this.project(new THREE.Vector3(x, y, z));
     const tf = this.towerPos('fund'), th = this.towerPos('hold');
     const hf = this.H(this.vals.f), hh = this.H(this.vals.h);
-    const a = TW / 2;
-    const S = this.L.slab / 2;
-    // a name plate lies on the plinth top just in front of each tower's base
-    const plate = (t) => { const p = t.clone().addScaledVector(FWD, FRONT + 0.2); return P(p.x, SLAB_T, p.z); };
-    const ra = TW / 2 + 0.02;
     const leader = this.leader;
     const topF = P(tf.x, hf, tf.z), topH = P(th.x, hh, th.z);
+    // the plinth's silhouette: its lowest screen point under any x (the name labels hang just below it)
+    const ring = [...this.rim(0, 72)].map((p) => this.project(p));
+    let left = Infinity, right = -Infinity, bottom = -Infinity, top = Infinity;
+    for (const p of ring) { left = Math.min(left, p.x); right = Math.max(right, p.x); bottom = Math.max(bottom, p.y); }
+    for (const p of this.rim(SLAB_T, 72)) top = Math.min(top, this.project(p).y);
+    const under = (x) => {
+      let y = -Infinity;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        if ((a.x - x) * (b.x - x) <= 0 && a.x !== b.x) y = Math.max(y, a.y + ((x - a.x) / (b.x - a.x)) * (b.y - a.y));
+      }
+      return y === -Infinity ? bottom : y;
+    };
+    const baseF = P(tf.x, SLAB_T, tf.z), baseH = P(th.x, SLAB_T, th.z);
+    // the gap: measured on the trailing tower, from its own top up to the leader's height (the dashed "hold level" box)
+    const trail = leader === 'fund' ? 'hold' : leader === 'hold' ? 'fund' : null;
+    let gap = null;
+    if (trail) {
+      const lo = trail === 'fund' ? hf : hh, hi = trail === 'fund' ? hh : hf;
+      const eLo = this.edges(trail, lo), eHi = this.edges(trail, hi), lead = this.edges(leader, hi);
+      const outer = trail === 'fund' ? 0 : 3; // the trailing tower's outside edge, away from the leader
+      const inner = trail === 'fund' ? 3 : 0;
+      gap = {
+        side: trail === 'fund' ? -1 : 1,
+        lo: eLo[outer], hi: eHi[outer],
+        // the level line: from the dashed box's inner top corner to the leader's facing top corner
+        lvlA: eHi[inner], lvlB: lead[trail === 'fund' ? 0 : 3],
+      };
+    }
     return {
-      leader, topF, topH,
-      // the inner top corners (facing each other), where the bracket's extension lines start
-      cornerF: P(tf.x + a, hf, tf.z - a), cornerH: P(th.x - a, hh, th.z + a),
-      baseF: P(tf.x, SLAB_T, tf.z), baseH: P(th.x, SLAB_T, th.z),
-      plateF: plate(tf), plateH: plate(th),
-      slabLeft: P(-S, 0, S), slabRight: P(S, 0, -S), slabFront: P(S, 0, S), slabBack: P(-S, SLAB_T, -S),
-      water: P(tf.x - ra, this.H(this.dom.start), tf.z + ra),
-      waterR: P(th.x + ra, this.H(this.dom.start), th.z - ra),
+      leader, topF, topH, baseF, baseH, gap,
+      footF: { x: baseF.x, y: under(baseF.x) }, footH: { x: baseH.x, y: under(baseH.x) },
+      slab: { left, right, bottom, top },
       trophy: leader === 'fund' ? topF : leader === 'hold' ? topH : null,
       upp: this.upp,
     };
@@ -339,7 +368,7 @@ class GLTowers extends Core {
     this.hulls.push({ mesh, h, axes });
   }
   applyLines() {
-    const off = (this.upp || 0.01) * 1.15;
+    const off = (this.upp || 0.01) * 1.0;
     for (const { mesh, h, axes } of this.hulls) {
       const bb = mesh.geometry.boundingBox, c = new THREE.Vector3(), s = new THREE.Vector3();
       bb.getCenter(c); bb.getSize(s);
@@ -347,12 +376,36 @@ class GLTowers extends Core {
       h.scale.set(k('x', s.x, mesh.scale.x), k('y', s.y, mesh.scale.y), k('z', s.z, mesh.scale.z));
       h.position.set(c.x * (1 - h.scale.x), c.y * (1 - h.scale.y), c.z * (1 - h.scale.z));
     }
+    if (this.towers) for (const t of Object.values(this.towers)) if (t.ghost.visible) this.ghostDash(t.ghost);
     this.dirty = true;
   }
   line(points, color, opacity, loop = true) {
     const geo = new THREE.BufferGeometry().setFromPoints(points);
     const mat = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
     return loop ? new THREE.LineLoop(geo, mat) : new THREE.LineSegments(geo, mat);
+  }
+  /** The dashed "hold level" box: the top outline plus the three vertical edges turned to the viewer, no fill. */
+  ghostGeometry(t, h) {
+    const loop = rrLoop(TW * 0.99, TW * 0.99, TR, h, 6);
+    const seg = [];
+    for (let i = 0; i < loop.length; i++) {
+      const b = loop[(i + 1) % loop.length];
+      if (b.distanceToSquared(loop[i]) > 1e-10) seg.push(loop[i], b);
+    }
+    const view = camDir(BASE_YAW + this.yaw).setY(0).normalize();
+    const a = TW * 0.99 / 2 - TR * (1 - Math.SQRT1_2);
+    for (const [x, z] of [[-a, -a], [a, -a], [a, a], [-a, a]]) {
+      if (x * view.x + z * view.z < -0.05) continue; // the back edge stays hidden behind the box
+      seg.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, h, z));
+    }
+    t.geometry.dispose();
+    t.geometry = new THREE.BufferGeometry().setFromPoints(seg);
+    this.ghostDash(t);
+  }
+  ghostDash(t) {
+    t.computeLineDistances();
+    const px = this.upp || 0.01;
+    t.material.dashSize = px * 5; t.material.gapSize = px * 4;
   }
   build() {
     const pal = PALETTES[this.theme];
@@ -368,23 +421,18 @@ class GLTowers extends Core {
     this.hulls = [];
     const root = (this.root = new THREE.Group());
     this.scene.add(root);
-    const L = this.L, S = L.slab;
+    const L = this.L, D = L.R * 2;
 
-    // the plinth: a crisp bevelled slab with a faint top ramp, a lit top edge and a tight ground shadow
-    const slab = new THREE.Mesh(block(S, S, SLAB_T, L.r, SLAB_BV, 16), clay(pal.slab, pal, { uGradK: pal.gradK / (S / 2) }));
+    // the plinth: a flat round slab, a thin lit bevel, a tight ground shadow; no ramps, nothing raised on it
+    const slab = new THREE.Mesh(block(D, D, SLAB_T, L.R, SLAB_BV, 72), clay(pal.slab, { ...pal, rimK: pal.slabRimK }, { uGradK: pal.gradK / L.R }));
     root.add(slab);
     this.addHull(slab, 'xyz');
-    const gs = shadowPlane(S * 1.5, blurTexture(0.7, 0.7, 0.08, 0.035), pal.ground, -1);
-    gs.position.set(0.12 * RIGHT.x + 0.12 * FWD.x, -0.002, 0.12 * RIGHT.z + 0.12 * FWD.z);
+    const gs = shadowPlane(D * 1.45, blurTexture(0.72, 0.72, 0.36, 0.04), pal.ground, -1);
+    gs.position.set(0.1 * FWD.x, -0.002, 0.1 * FWD.z);
     root.add(gs);
-    const rimLoop = this.line(rrLoop(S - 2 * SLAB_BV, S - 2 * SLAB_BV, Math.max(0.01, L.r - SLAB_BV), SLAB_T + 0.002, 10), pal.edge, pal.slabEdgeA);
+    const rimLoop = this.line(rrLoop(D - 2 * SLAB_BV, D - 2 * SLAB_BV, L.R - SLAB_BV, SLAB_T + 0.002, 72), pal.edge, pal.slabEdgeA);
     rimLoop.renderOrder = 2;
     root.add(rimLoop);
-    if (pal.lineA) {
-      // the plinth's front corner, where its two visible sides meet
-      const cx = S / 2 - L.r * (1 - Math.SQRT1_2);
-      root.add(this.line([new THREE.Vector3(cx, SLAB_BV, cx), new THREE.Vector3(cx, SLAB_T - SLAB_BV, cx)], pal.edge, pal.lineA, false));
-    }
 
     // the two towers
     this.towers = {};
@@ -392,11 +440,11 @@ class GLTowers extends Core {
       const p = this.towerPos(id);
       const g = new THREE.Group();
       g.position.set(p.x, SLAB_T, p.z);
-      // contact shadow hugging the base, and a soft cast shadow falling right, away from the key
-      const contact = shadowPlane(TW * 1.7, blurTexture(0.6, 0.6, 0.1, 0.045), pal.contact, 1);
+      // a tight contact shadow hugging the base, and a short soft cast falling away from the key
+      const contact = shadowPlane(TW * 1.5, blurTexture(0.66, 0.66, 0.12, 0.03), pal.contact, 1);
       contact.position.y = 0.003;
-      const cast = shadowPlane(TW * 3, blurTexture(0.42, 0.42, 0.12, 0.1), pal.cast, 1);
-      cast.position.set(RIGHT.x * 0.5 - FWD.x * 0.12, 0.002, RIGHT.z * 0.5 - FWD.z * 0.12);
+      const cast = shadowPlane(TW * 2.2, blurTexture(0.5, 0.5, 0.14, 0.08), pal.cast, 1);
+      cast.position.set(RIGHT.x * 0.22 - FWD.x * 0.1, 0.002, RIGHT.z * 0.22 - FWD.z * 0.1);
       const bodyMat = clay(pal.tower, pal, { uFloor: SLAB_T, uAO: pal.ao, uSideK: pal.sideK });
       const body = new THREE.Mesh(block(TW, TW, 1, TR, 0, 12), bodyMat);
       const capMat = clay(pal.tower, pal);
@@ -404,11 +452,11 @@ class GLTowers extends Core {
       // the cap's top edge: a thin light line (dark) or the R10 outline (light)
       const capLine = this.line(rrLoop(TW - 2 * CAP_BV, TW - 2 * CAP_BV, Math.max(0.01, TR - CAP_BV), CAP_H + 0.002, 6), pal.edge, pal.edgeA);
       cap.add(capLine);
-      const ghostMat = new THREE.MeshBasicMaterial({ color: pal.ghostDown, transparent: true, opacity: pal.ghostFill, depthWrite: false });
-      const ghost = new THREE.Mesh(block(TW * 0.98, TW * 0.98, 1, TR, 0, 12), ghostMat);
-      const ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(ghost.geometry, 25), new THREE.LineBasicMaterial({ color: pal.ghostDown, transparent: true, opacity: pal.ghostEdge, depthWrite: false }));
-      ghost.add(ghostEdges);
+      const ghost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
+        color: pal.ghost, transparent: true, opacity: pal.ghostA, dashSize: 0.05, gapSize: 0.04, depthWrite: false,
+      }));
       ghost.renderOrder = 8;
+      ghost.visible = false;
       g.add(cast, contact, body, cap, ghost);
       this.addHull(body, 'xz');
       this.addHull(cap, 'xyz');
@@ -418,37 +466,19 @@ class GLTowers extends Core {
         const cx = TW / 2 - TR * (1 - Math.SQRT1_2);
         body.add(this.line([new THREE.Vector3(cx, 0, cx), new THREE.Vector3(cx, 1, cx)], pal.edge, pal.lineA * 0.8, false));
       }
-      // the start level: one thin tick on the two faces turned to the viewer, shown while scrubbing
-      const loop = rrLoop(TW + 0.025, TW + 0.025, TR + 0.012, 0, 12);
-      const view = camDir(BASE_YAW).setY(0).normalize();
-      const front = (q) => q.dot(view) > -0.06;
-      let i0 = loop.findIndex((q, i) => front(q) && !front(loop[(i - 1 + loop.length) % loop.length]));
-      if (i0 < 0) i0 = 0;
-      const arc = [];
-      for (let k = 0; k < loop.length && front(loop[(i0 + k) % loop.length]); k++) arc.push(loop[(i0 + k) % loop.length]);
-      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc),
-        new THREE.LineBasicMaterial({ color: pal.water, transparent: true, opacity: pal.waterLine }));
-      ring.renderOrder = 9;
-      g.add(ring);
       root.add(g);
-      this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, ghostMat, ghostEdges, ring, capLine };
+      this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, capLine, gh: -1, gyaw: null };
     }
     this.built = this.mode + '|' + this.theme;
-    this.applyDomain();
     this.apply();
     this.applyLines();
   }
-  applyDomain() {
-    if (!this.towers) return;
-    for (const t of Object.values(this.towers)) t.ring.position.y = this.H(this.dom.start) - SLAB_T;
-    this.dirty = true;
-  }
+  applyDomain() { this.dirty = true; }
   apply() {
     if (!this.towers) return;
     const pal = this.pal, { f, h } = this.vals;
     const tops = { fund: this.H(f), hold: this.H(h) };
     const leader = (this.leader = this.computeLeader(f, h));
-    const behind = f < h;
     for (const [id, t] of Object.entries(this.towers)) {
       const top = tops[id] - SLAB_T;
       t.body.scale.y = Math.max(0.05, top - CAP_H + 0.02);
@@ -460,12 +490,10 @@ class GLTowers extends Core {
       const show = leader && leader !== id && short > 0.02;
       t.ghost.visible = !!show;
       if (show) {
-        t.ghost.position.y = top + 0.01;
-        t.ghost.scale.y = short - 0.01;
-        const col = behind ? pal.ghostDown : pal.ghostUp;
-        t.ghostMat.color.set(col); t.ghostEdges.material.color.set(col);
+        t.ghost.position.y = top + 0.004;
+        const gh = Math.round((short - 0.004) * 1000) / 1000;
+        if (gh !== t.gh || this.yaw !== t.gyaw) { t.gh = gh; t.gyaw = this.yaw; this.ghostGeometry(t.ghost, gh); }
       }
-      t.ring.visible = this.startOn;
     }
     if (this.hulls.length) this.applyLines();
     this.dirty = true;
@@ -507,13 +535,11 @@ class SVGTowers extends Core {
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const stroke = pal.hull ? ` stroke="${pal.hull}" stroke-width="1" stroke-linejoin="round"` : '';
     const quad = (a, b, c, d, fill, extra = stroke) => `<polygon points="${P(a)} ${P(b)} ${P(c)} ${P(d)}" fill="${fill}"${extra}/>`;
-    const S = this.L.slab / 2;
     let out = '';
-    // plinth: the two visible sides, then the top
-    out += quad(V(-S, 0, S), V(S, 0, S), V(S, SLAB_T, S), V(-S, SLAB_T, S), pal.slab.left);
-    out += quad(V(S, 0, S), V(S, 0, -S), V(S, SLAB_T, -S), V(S, SLAB_T, S), pal.slab.right);
-    out += quad(V(-S, SLAB_T, S), V(S, SLAB_T, S), V(S, SLAB_T, -S), V(-S, SLAB_T, -S), pal.slab.top);
-    // towers (+ the trailing tower's ghost)
+    // plinth: the side band (lower rim, then the upper rim) and the top disc
+    out += `<polygon points="${this.rim(0, 64).map(P).join(' ')}" fill="${pal.slab.left}"${stroke}/>`;
+    out += `<polygon points="${this.rim(SLAB_T, 64).map(P).join(' ')}" fill="${pal.slab.top}"${stroke}/>`;
+    // towers (+ the trailing tower's dashed hold-level box)
     const { f, h } = this.vals;
     const tops = { fund: this.H(f), hold: this.H(h) };
     const a = TW / 2;
@@ -528,11 +554,10 @@ class SVGTowers extends Core {
       out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, top, z - a), V(x - a, top, z - a), capCol.top);
       const other = tops[id === 'fund' ? 'hold' : 'fund'];
       if (this.leader && this.leader !== id && other - top > 0.02) {
-        const col = f < h ? pal.ghostDown : pal.ghostUp;
-        const gs = ` fill-opacity="0.12" stroke="${col}" stroke-opacity="0.7"`;
-        out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, other, z + a), V(x - a, other, z + a), col, gs);
-        out += quad(V(x + a, top, z + a), V(x + a, top, z - a), V(x + a, other, z - a), V(x + a, other, z + a), col, gs);
-        out += quad(V(x - a, other, z + a), V(x + a, other, z + a), V(x + a, other, z - a), V(x - a, other, z - a), col, gs);
+        const gs = ` fill="none" stroke="${pal.ghost}" stroke-opacity="${pal.ghostA}" stroke-dasharray="5 4"`;
+        out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, other, z + a), V(x - a, other, z + a), 'none', gs);
+        out += quad(V(x + a, top, z + a), V(x + a, top, z - a), V(x + a, other, z - a), V(x + a, other, z + a), 'none', gs);
+        out += quad(V(x - a, other, z + a), V(x + a, other, z + a), V(x + a, other, z - a), V(x - a, other, z - a), 'none', gs);
       }
     }
     this.svg.innerHTML = out;
@@ -542,7 +567,7 @@ class SVGTowers extends Core {
 
 /**
  * Create the towers in `container`. API: setTheme(name), layout(mode, pad, w, h), setDomain({lo, hi, start, step, max}),
- * setValues(fund, hold, frac), setStart(on), setView(yawDeg, pitchDeg), anchors(), render(), dispose().
+ * setValues(fund, hold, frac), setView(yawDeg, pitchDeg), anchors(), render(), dispose().
  */
 export function createTowers(container, options) {
   const opts = Object.assign({ webgl: true, theme: 'dark' }, options);
@@ -562,13 +587,13 @@ export function createTowers(container, options) {
       if (changed || !T.towers || T.built !== T.mode + '|' + T.theme) T.build();
       T.fit();
     },
-    setDomain(dom) { T.setDomain(dom); if (T.towers) T.applyDomain(); if (T.mode) T.fit(); },
+    setDomain(dom) { T.setDomain(dom); if (T.towers) { T.applyDomain(); T.apply(); } if (T.mode) T.fit(); },
     setValues(f, h, frac) {
       T.vals = { f, h }; T.frac = frac;
       if (T.towers) T.apply();
     },
-    setStart(on) { if (T.startOn !== !!on) { T.startOn = !!on; if (T.towers) T.apply(); } },
-    setView(yaw, pitch) { T.setView(yaw, pitch || 0); if (T.applyLines && T.hulls && T.hulls.length) T.applyLines(); },
+    setStart() { /* the start level is drawn by the timeline strip now */ },
+    setView(yaw, pitch) { T.setView(yaw, pitch || 0); if (T.towers && T.apply) T.apply(); },
     setYaw(deg) { T.setView(deg, T.pitch); },
     anchors() { return T.mode && T.towers ? T.anchors() : null; },
     render() { T.render(); },

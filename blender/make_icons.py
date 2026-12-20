@@ -1298,7 +1298,8 @@ def _coin_face(symbol):
     root = empty("coin_root", (0, 0, z0))
     R, D = 0.86, 0.2
     body = cyl("coin", R, D, mat("clay"), bevel=0.03, segs=128, bevel_segments=3)
-    field_m = mat("teal", rim=0.55, tag="glint")
+    # gold joins the coin family: the same disc and rim, its one accent a muted ochre field instead of teal
+    field_m = mat("ochre", rim=0.55, tag="glint") if symbol == "gold" else mat("teal", rim=0.55, tag="glint")
     body_m = body.data.materials[0]
     cuts = []
     for sgn in (1, -1):
@@ -1309,7 +1310,11 @@ def _coin_face(symbol):
     target = 0.55 * 2 * R
     glyphs = []
     for sgn in (1, -1):
-        sym = _fit_glyph(coin_symbol(symbol, white(), bold=True), target)
+        if symbol == "gold":
+            f = FONT_BLACK if os.path.exists(FONT_BLACK) else _font()
+            sym = _fit_glyph(text_obj("au", "Au", f, 1.0, 0.045, 0.008, white()), target * 0.92)
+        else:
+            sym = _fit_glyph(coin_symbol(symbol, white(), bold=True), target)
         if sgn < 0:
             sym.data.transform(Matrix.Rotation(math.pi, 4, "Y"))
         sym.data.transform(Matrix.Translation((0, 0, sgn * (D / 2 - 0.022 + 0.045 / 2 - 0.004))))
@@ -1346,6 +1351,12 @@ def icon_coin_sol_face():
 
 
 def icon_gold_face():
+    """Gold as a coin of the set: the face-variant disc and rim, a muted ochre field and a bold white 'Au'
+    (the ingot read as a different object next to the BTC, ETH and SOL coins)."""
+    return _coin_face("gold")
+
+
+def icon_gold_ingot_face():
     """Legible gold for small sizes: the ingot turned toward the camera and tipped so its top stamp
     faces the viewer, a large ochre stamp with a raised 'Au'. Loop: a tilt with a glint over the stamp."""
     z0 = 0.44 if light() else 0.62  # light: the ingot sits low over its slab
