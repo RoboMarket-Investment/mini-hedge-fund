@@ -54,11 +54,11 @@ const PALETTES = {
   light: {
     // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
-    slab: '#eef2f2', tower: '#c4ced2', fund: '#2a6d70', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
-    rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#a9b7be',
+    slab: '#e4eaeb', tower: '#bcc7cc', fund: '#287a7d', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
+    rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.1, sideTint: '#9eadb5',
     win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
-    fres: 0.18, spec: 0.05, fall: 0.12, pool: 0.03, contactAO: 0.32, groove: 0.0, slabFall: 0.1, refl: 0.08, reflFade: 3,
-    contact: 0.26, ground: 0.3, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
+    fres: 0.26, spec: 0.1, fall: 0.14, pool: 0.03, contactAO: 0.4, groove: 0.0, slabFall: 0.14, refl: 0.08, reflFade: 3,
+    contact: 0.3, ground: 0.42, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -638,18 +638,16 @@ class GLTowers extends Core {
       ? shadowPlane(D * 1.5, blurTexture(0.6, 0.66, 0.3, 0.08), pal.ground, -1)
       : shadowPlane(D * 1.7, blurTexture(0.66, 0.62, 0.31, 0.09), pal.ground, -1);
     // a tight contact shadow right under the slab's edge, so the slab sits on the ground instead of hovering
-    const cs = shadowPlane(D * 1.12, blurTexture(0.9, 0.9, 0.45, 0.025), lightTheme ? 0.22 : 0.6, -1);
+    const cs = shadowPlane(D * 1.12, blurTexture(0.9, 0.9, 0.45, 0.025), lightTheme ? 0.3 : 0.6, -1);
     cs.position.set(0, -0.001, 0);
     root.add(cs);
     if (lightTheme) gs.rotation.z = BASE_YAW * DEG;
     gs.position.set((lightTheme ? 0.14 : 0.22) * FWD.x - (lightTheme ? 0 : 0.18) * RIGHT.x, -0.002, (lightTheme ? 0.14 : 0.22) * FWD.z - (lightTheme ? 0 : 0.18) * RIGHT.z);
     root.add(gs);
     if (pal.slabEdgeA) {
-      // R10: Freestyle outlines the crease where the slab top meets its bevel
-      const rimLoop = this.line(rrLoop(D - 2 * SBV, D - 2 * SBV, L.R - SBV, SLAB_T + 0.002, 72), pal.edge, pal.slabEdgeA);
-      rimLoop.renderOrder = 2;
-      root.add(rimLoop);
-      // and the crease at the foot of the side band, where the lower bevel turns under
+      // R10 outlines the slab's silhouette (the hull); the crease line round the top face is left out: drawn behind
+      // the towers it read as a stray ellipse, and the bevel's shading already marks that edge.
+      // The crease at the foot of the side band, where the lower bevel turns under
       root.add(this.line(rrLoop(D + 0.004, D + 0.004, L.R + 0.002, SBV, 96), pal.edge, pal.slabEdgeA));
     }
 
