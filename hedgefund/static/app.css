@@ -749,7 +749,7 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 /* phones: a bottom tab bar over the four sections (icons, the section names are their labels for assistive tech) */
 .tabbar { display: none; }
 @media (max-width: 640px) {
-  /* the tab bar: a labelled icon per section, the current one on a soft pill (as Revolut and Crypto.com) */
+  /* the tab bar: a labelled icon per section, the current one on a soft pill */
   .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; align-items: center; height: calc(56px + env(safe-area-inset-bottom)); padding: 0 10px env(safe-area-inset-bottom);
     background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--line); }
   .tabbar a { flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-3); text-decoration: none; font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; position: relative; }
