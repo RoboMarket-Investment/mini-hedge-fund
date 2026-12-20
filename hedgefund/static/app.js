@@ -1,0 +1,1588 @@
+// Mini Hedge Fund dashboard: state, rendering and connection. The hero object (two clay towers on a plinth,
+// fund against buy-and-hold) lives in scene.js: WebGL when the browser has it, the same projection drawn as
+// flat SVG faces when it does not. The name plates, the gap bracket and the trophy are HTML placed at the
+// screen points the scene projects; the timeline strip under the plinth is a small SVG of fund against hold.
+"use strict";
+
+const ICONS = "static/assets/icons/";
+const POLL_MS = 10000;
+const LIVE_VERDICT_MIN_MS = 24 * 3600e3; // before a day, the live comparison mostly measures entry fees
+const ROWS = 8;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MINUS = "\u2212";
+const $ = (id) => document.getElementById(id);
+
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const lightQuery = matchMedia("(prefers-color-scheme: light)");
+const narrowQuery = matchMedia("(max-width: 640px)");
+let reduced = motionQuery.matches;
+
+const ui = {
+  data: null, view: "replay", viewChosen: false, conn: "connecting", tab: null, tabChosen: false, logKind: null, showAll: false,
+  lastPrices: {}, expanded: new Set(),
+};
+
+// ---------- formatting ----------
+const numberFormats = {};
+function fmtNum(value, minDp, maxDp) {
+  const key = minDp + ":" + maxDp;
+  numberFormats[key] = numberFormats[key] || new Intl.NumberFormat("en-US", { minimumFractionDigits: minDp, maximumFractionDigits: maxDp });
+  return numberFormats[key].format(value);
+}
+const isNum = (v) => typeof v === "number" && isFinite(v);
+function money(v, opts) {
+  opts = opts || {};
+  if (!isNum(v)) return "\u2013";
+  const dp = opts.dp == null ? 2 : opts.dp;
+  const tiny = Math.abs(v) < 0.5 * Math.pow(10, -dp);
+  const sign = v < 0 && !tiny ? MINUS : (opts.sign && !tiny ? "+" : "");
+  return sign + "$" + fmtNum(Math.abs(v), dp, dp);
+}
+function priceDp(v) { const a = Math.abs(v); return a >= 1000 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : 6; }
+function price(v) { return isNum(v) ? "$" + fmtNum(v, priceDp(v), priceDp(v)) : "\u2013"; }
+function qty(v) { return isNum(v) ? fmtNum(v, 0, Math.abs(v) >= 100 ? 2 : 4) : "\u2013"; }
+function direction(v, dp) { if (!isNum(v) || Math.abs(v) < 0.5 * Math.pow(10, -dp)) return "flat"; return v > 0 ? "up" : "down"; }
+function signedPct(v, dp) {
+  dp = dp == null ? 2 : dp;
+  if (!isNum(v)) return "\u2013";
+  const dir = direction(v, dp);
+  return (dir === "up" ? "+" : dir === "down" ? MINUS : "") + fmtNum(Math.abs(v), dp, dp) + "%";
+}
+function signedNum(v, dp) {
+  const dir = direction(v, dp);
+  return (dir === "up" ? "+" : dir === "down" ? MINUS : "") + fmtNum(Math.abs(v), dp, dp);
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+/** Diagonal arrow, so a gain or loss never rests on color alone. */
+function arrow(dir) {
+  if (dir === "flat") return '<svg class="arw" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const d = dir === "up" ? "M3 9L9 3M4.2 3H9v4.8" : "M3 3l6 6M9 4.2V9H4.2";
+  return '<svg class="arw" viewBox="0 0 12 12" aria-hidden="true"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+function deltaHtml(v, text, dp) {
+  const dir = direction(v, dp == null ? 2 : dp);
+  return '<span class="dl ' + dir + '">' + arrow(dir) + esc(text) + "</span>";
+}
+function pill(v, dp) {
+  const dir = direction(v, dp == null ? 2 : dp);
+  return '<span class="pill-delta ' + dir + '">' + arrow(dir) + esc(signedPct(v, dp)) + "</span>";
+}
+const toMs = (iso) => { const t = Date.parse(iso); return isNaN(t) ? null : t; };
+function ago(iso) {
+  const t = toMs(iso); if (t == null) return "\u2013";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 5) return "now";
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  return Math.floor(s / 86400) + "d";
+}
+function until(iso) {
+  const t = toMs(iso); if (t == null) return null;
+  const s = Math.round((t - Date.now()) / 1000);
+  if (s <= 0) return null;
+  if (s < 60) return s + "s";
+  const m = Math.floor(s / 60);
+  return m < 60 ? m + "m " + String(s % 60).padStart(2, "0") + "s" : Math.floor(m / 60) + "h " + (m % 60) + "m";
+}
+const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const fullFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const clockFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const fullTime = (iso) => { const t = toMs(iso); return t == null ? "\u2013" : fullFmt.format(t); };
+const agoTag = (iso) => '<time datetime="' + esc(iso) + '" data-ago="' + esc(iso) + '" title="' + esc(fullTime(iso)) + '">' + esc(ago(iso)) + "</time>";
+const SOURCE_LABELS = { kraken: "Kraken", coinbase: "Coinbase fallback", demo: "Demo", twelvedata: "Twelve Data", twelve_data: "Twelve Data", swissquote: "Swissquote" };
+const sourceLabel = (s) => SOURCE_LABELS[s] || (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "Unknown source");
+/** "synthetic" in demo mode: demo data is never described as real. */
+function dataWord(d) { return d && d.mode === "demo" ? "synthetic" : "real"; }
+function durationWords(ms) {
+  const minutes = Math.max(1, Math.round(ms / 60e3));
+  if (minutes < 60) return minutes + (minutes === 1 ? " minute" : " minutes");
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return hours + (hours === 1 ? " hour" : " hours");
+  return Math.round(hours / 24) + " days";
+}
+function replaySpan(bt) {
+  const ms = bt ? toMs(bt.to) - toMs(bt.from) : NaN;
+  if (!isFinite(ms) || ms <= 0) return "7 days";
+  return ms >= 36 * 3600e3 ? Math.round(ms / 864e5) + " days" : durationWords(ms);
+}
+function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); }
+function dayLabel(t) {
+  const now = Date.now();
+  if (sameDay(t, now)) return "Today";
+  if (sameDay(t, now - 864e5)) return "Yesterday";
+  return dateFmt.format(t);
+}
+/** "since 06:52" today, "since Dec 18" on an older fund. */
+function sinceWords(iso) {
+  const t = toMs(iso);
+  if (t == null) return "";
+  return "since " + (sameDay(t, Date.now()) ? clockFmt.format(t) : dateFmt.format(t));
+}
+const strategies = () => (ui.data && ui.data.strategies) || [];
+const strategyName = (id) => { const s = strategies().find((x) => x.id === id); return s ? s.name : id; };
+const STRAT_ICONS = { trend: "trend", meanrev: "meanrev" };
+/** Plain names on the face; the engine's names (and their jargon) live behind the (i). */
+const STRAT_NAMES = { trend: "Trend follower", meanrev: "Dip buyer" };
+const STRAT_SHORT = { trend: "Trends", meanrev: "Dips" };
+const plainName = (s) => STRAT_NAMES[s.id] || s.name || s.id;
+const shortName = (s) => STRAT_SHORT[s.id] || s.name || s.id;
+const COIN_ICONS = { BTC: "coin-btc-face", ETH: "coin-eth-face", SOL: "coin-sol-face", GOLD: "gold-face" };
+const coinName = (sym) => (sym === "GOLD" ? "Gold" : sym);
+
+// ---------- Blender icons ----------
+// Every icon is a <picture>: the R10 white-clay variant (-light) for the light theme, the R09 slate one otherwise.
+// The source's media follows the theme button: "all" when forced light, "not all" when forced dark, and the
+// system preference in auto. Animated WebP when visible and motion is allowed, still PNG otherwise.
+function themeMode() { const t = document.documentElement.dataset.theme; return t === "light" || t === "dark" ? t : "auto"; }
+function isLight() { const m = themeMode(); return m === "light" || (m === "auto" && lightQuery.matches); }
+function lightMedia() { const m = themeMode(); return m === "light" ? "all" : m === "dark" ? "not all" : "(prefers-color-scheme: light)"; }
+const iconIO = new IntersectionObserver((entries) => {
+  for (const e of entries) { e.target._vis = e.isIntersecting; applyIcon(e.target); }
+}, { rootMargin: "60px" });
+function applyIcon(img) {
+  const anim = !reduced && img._vis && !img._noAnim && (!img.hasAttribute("data-still") || (img.hasAttribute("data-hover") && img._hover));
+  const ext = anim ? ".webp" : ".png";
+  const want = ICONS + img.dataset.icon + ext;
+  const cur = img.getAttribute("src") || "";
+  if (cur !== want && cur.replace(/\?r=\d+$/, "") !== want) img.setAttribute("src", want);
+  const src = img.previousElementSibling;
+  if (src && src.tagName === "SOURCE") {
+    const light = ICONS + img.dataset.icon + "-light" + ext;
+    if ((src.getAttribute("srcset") || "").replace(/\?r=\d+$/, "") !== light) src.setAttribute("srcset", light);
+    const m = lightMedia();
+    if (src.getAttribute("media") !== m) src.setAttribute("media", m);
+  }
+}
+/**
+ * One footprint for every icon in a tile: the visible (alpha) bounds of the still are measured once per
+ * icon variant and fitted to the same box on the same ground line, so a small safe and a tall coin read as one set.
+ */
+const iconBoxes = {};
+function iconBox(file) {
+  if (!iconBoxes[file]) iconBoxes[file] = new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement("canvas");
+        c.width = W; c.height = H;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(im, 0, 0);
+        const px = ctx.getImageData(0, 0, W, H).data;
+        let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (px[(y * W + x) * 4 + 3] > 48) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        resolve(x1 < 0 ? null : { x0: x0 / W, y0: y0 / H, x1: (x1 + 1) / W, y1: (y1 + 1) / H });
+      } catch (e) { resolve(null); }
+    };
+    im.onerror = () => resolve(null);
+    im.src = ICONS + file + ".png";
+  });
+  return iconBoxes[file];
+}
+function fitIcon(img) {
+  const name = img.dataset.icon, size = parseFloat(img.dataset.fit) || 0.62;
+  const file = name + (isLight() ? "-light" : "");
+  img._fitFor = file;
+  iconBox(file).then((b) => {
+    if (!b || img._fitFor !== file) return;
+    // the same visual size for every icon: the geometric mean of its visible width and height, edge-capped
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const k = Math.min(size / Math.sqrt(w * h), 0.9 / w, 0.86 / h, 2.2);
+    const tx = (0.5 - k * (b.x0 + b.x1) / 2) * 100, ty = (0.88 - k * b.y1) * 100;
+    img.style.transformOrigin = "0 0";
+    img.style.transform = "translate(" + tx.toFixed(2) + "%," + ty.toFixed(2) + "%) scale(" + k.toFixed(3) + ")";
+  });
+}
+function markLoaded(img) {
+  if (img.complete && img.naturalWidth > 0) img.classList.add("ok");
+}
+function watchIcons(root) {
+  root.querySelectorAll("img[data-icon]").forEach((img) => {
+    markLoaded(img);
+    if (img.hasAttribute("data-fit") && img._fitFor !== img.dataset.icon + (isLight() ? "-light" : "")) fitIcon(img);
+    if (img._watched) { applyIcon(img); return; }
+    img._watched = true;
+    img._vis = false;
+    iconIO.observe(img);
+  });
+}
+function icon(name, size, extra) {
+  return '<picture class="icp"><source media="' + lightMedia() + '" srcset="' + ICONS + esc(name) + '-light.png">' +
+    '<img class="ico" data-icon="' + esc(name) + '" src="' + ICONS + esc(name) + '.png" width="' + size + '" height="' + size + '" alt="" decoding="async"' + (extra || "") + "></picture>";
+}
+// An icon well is never left empty: it shows a skeleton (shimmer + the asset's name) until its image has
+// decoded (.ok). A frame that fails to load (a busy server, an icon being re-rendered) falls back to the
+// still, and a failed still retries with backoff.
+document.addEventListener("load", (e) => {
+  const img = e.target;
+  if (img && img.tagName === "IMG" && img.dataset && img.dataset.icon) img.classList.add("ok");
+}, true);
+const RETRY_MS = [250, 800, 2000, 5000];
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG" || !img.dataset || !img.dataset.icon) return;
+  const src = img.currentSrc || img.getAttribute("src") || "";
+  if (/\.webp(\?|$)/.test(src)) { img._noAnim = true; applyIcon(img); return; }
+  const n = img._retries || 0;
+  if (n < RETRY_MS.length) {
+    img._retries = n + 1;
+    setTimeout(() => {
+      const light = isLight() && img.previousElementSibling && img.previousElementSibling.tagName === "SOURCE";
+      if (light) img.previousElementSibling.setAttribute("srcset", ICONS + img.dataset.icon + "-light.png?r=" + (n + 1));
+      img.setAttribute("src", ICONS + img.dataset.icon + ".png?r=" + (n + 1));
+    }, RETRY_MS[n]);
+  }
+}, true);
+/** Warm the image cache with the stills the first screens use, before the data (and the markup) arrives. */
+function preloadIcons() {
+  const suffix = isLight() ? "-light" : "";
+  ["trend", "meanrev", "win", "coin-btc-face", "coin-eth-face", "coin-sol-face", "gold-face"].forEach((n) => {
+    const im = new Image();
+    im.decoding = "async";
+    im.src = ICONS + n + suffix + ".png";
+    (preloadIcons.keep = preloadIcons.keep || []).push(im);
+  });
+}
+function setIcon(img, name) {
+  if (!img || img.dataset.icon === name) return;
+  img.dataset.icon = name;
+  applyIcon(img);
+  if (img.hasAttribute("data-fit")) fitIcon(img);
+}
+function refreshIcons() {
+  document.querySelectorAll("img[data-icon]").forEach((img) => { applyIcon(img); if (img.hasAttribute("data-fit")) fitIcon(img); });
+}
+
+// ---------- header, banners ----------
+function statusInfo(d) {
+  if (ui.conn === "offline") return { cls: "st-err", label: "Offline" };
+  if (!d) return { cls: "", label: "Connecting" };
+  const st = d.status ? d.status.state : null;
+  if (st === "error") return { cls: "st-err", label: "Outage" };
+  if (st === "degraded") return { cls: "st-warn", label: "Degraded" };
+  const demo = d.mode === "demo";
+  return { cls: demo ? "st-demo" : "st-live", label: demo ? "Demo" : (st === "starting" ? "Starting" : "Live") };
+}
+function renderHeader() {
+  const d = ui.data;
+  const info = statusInfo(d);
+  const chip = $("mode-chip");
+  chip.className = "mode " + info.cls;
+  $("mode-label").textContent = info.label;
+  chip.title = d && d.status
+    ? (d.mode === "demo" ? "Demo: synthetic prices generated on this machine. " : "") + (d.status.message || "") + ". Paper money: no real money is ever used."
+    : "Connecting to the fund";
+  $("conn").hidden = !(ui.conn === "reconnecting" || ui.conn === "polling");
+  updateClock();
+}
+function updateClock() {
+  const d = ui.data;
+  const prog = $("tick-prog");
+  const C = 50.3;
+  if (d && d.status) {
+    const next = toMs(d.status.next_update), last = toMs(d.status.last_update);
+    let frac = 0;
+    if (next && last && next > last) frac = Math.min(1, Math.max(0, (Date.now() - last) / (next - last)));
+    prog.setAttribute("stroke-dashoffset", String((C * (1 - frac)).toFixed(2)));
+    const n = until(d.status.next_update);
+    const label = (d.status.last_update ? "Updated " + ago(d.status.last_update) + " ago" : "No update yet") + (n ? ", next in " + n : "");
+    $("tick").setAttribute("aria-label", label);
+    $("tick").title = label;
+  }
+  document.querySelectorAll("time[data-ago]").forEach((el) => { el.textContent = ago(el.dataset.ago); });
+  renderFresh();
+}
+function sentence(text) { text = String(text || "").trim(); return text && !/[.!?]$/.test(text) ? text + "." : text; }
+function renderBanners() {
+  const d = ui.data;
+  const out = [];
+  const add = (cls, title, body) => out.push('<div class="banner ' + cls + '">' + icon("warmup", 32, " data-still") + "<div><strong>" + esc(title) + "</strong> " + esc(body) + "</div></div>");
+  if (ui.conn === "offline") add("err", "Can't reach the fund.", "Retrying every 10 seconds.");
+  if (d && d.status && d.status.state === "error") {
+    add("err", "Prices paused.", (sentence(d.status.message) || "Every price source failed.") + " No trades until prices return." +
+      (d.status.last_good_update ? " Showing the last good update." : ""));
+  } else if (d && d.status && d.status.state === "degraded") {
+    add("warn", "Some markets are unavailable.", sentence(d.status.message) || "The others keep trading.");
+  }
+  const html = out.join("");
+  if ($("banners").innerHTML !== html) { $("banners").innerHTML = html; watchIcons($("banners")); }
+}
+// ---------- the verdict (words for screen readers, the header chip and titles) ----------
+function liveAge(d) { const t = toMs(d.account && d.account.inception); return t == null ? 0 : Math.max(0, Date.now() - t); }
+/** The live result becomes the headline after a day; earlier the 7-day replay answers the question. */
+function liveIsMeaningful(d) { return (d.equity_curve || []).length >= 2 && liveAge(d) >= LIVE_VERDICT_MIN_MS; }
+function comparison(fundPct, benchPct) {
+  const gap = fundPct - benchPct;
+  if (Math.abs(gap) < 0.005) return { word: "level with", cls: "flat", gap: 0 };
+  return gap > 0 ? { word: "beating", cls: "up", gap: gap } : { word: "trailing", cls: "down", gap: gap };
+}
+const VERB_WORDS = { up: "ahead of buy & hold", down: "behind buy & hold", flat: "level with buy & hold" };
+function verdictSentence(d, view, fundPct, holdPct) {
+  const c = comparison(fundPct, holdPct);
+  const pts = Math.abs(c.gap).toFixed(2) + " points";
+  if (view === "live") {
+    return "Since the fund started, your strategies are " + c.word + " buy-and-hold" + (c.gap ? " by " + pts : "") + " (" + signedPct(fundPct) + " vs " + signedPct(holdPct) + ")." +
+      (liveIsMeaningful(d) ? "" : " Under a day old, so this mostly measures entry fees.");
+  }
+  const verb = { beating: "beaten", trailing: "trailed", "level with": "matched" }[c.word];
+  return "Over the last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices, these strategies would have " + verb + " buy-and-hold" +
+    (c.gap ? " by " + pts : "") + " (" + signedPct(fundPct) + " vs " + signedPct(holdPct) + ").";
+}
+/** A headline figure: a true minus set tight against the digits, the unit small. */
+function bigNumber(gap) {
+  const dir = direction(gap, 2);
+  const sign = dir === "up" ? "+" : dir === "down" ? MINUS : "";
+  return '<span class="sgn">' + sign + '</span><span class="val">' + esc(fmtNum(Math.abs(gap), 2, 2)) + "</span><small>pts</small>";
+}
+/** Large dollars, small grey cents (R01 / R08). */
+function dollars(v) {
+  if (!isNum(v)) return "\u2013";
+  const s = fmtNum(Math.abs(v), 2, 2), dot = s.lastIndexOf(".");
+  return (v < 0 ? MINUS : "") + "$" + esc(s.slice(0, dot)) + '<span class="cents">' + esc(s.slice(dot)) + "</span>";
+}
+/** Swap innerHTML only when something but the icon changed, so a playing icon never restarts. */
+function patch(el, html, iconName) {
+  const sig = html.replace(/<picture[\s\S]*?<\/picture>/g, "") + "|" + iconName;
+  if (el._sig === sig) return;
+  const oldPic = el.querySelector("picture.icp");
+  el.innerHTML = html;
+  const pic = el.querySelector("picture.icp");
+  if (oldPic && pic && oldPic.querySelector("img").dataset.icon === pic.querySelector("img").dataset.icon) pic.replaceWith(oldPic);
+  el._sig = sig;
+  watchIcons(el);
+}
+
+// ---------- the hero: data ----------
+const hero = {
+  scene: null, state: "pending", pts: [], base: null, key: null, t0: 0, t1: 1, dom: null,
+  pos: 0, anim: null, scrubbing: false, solo: null, soloPreview: null, soloTween: null, shown: null,
+  yaw: 0, drag: null, introDone: false, chips: [],
+};
+function chooseDefaultView() {
+  if (ui.viewChosen || !ui.data) return;
+  // the towers show what the verdict is based on: the replay until the live fund is a day old
+  const live = (ui.data.equity_curve || []).length;
+  const replayReady = ui.data.backtest && (ui.data.backtest.equity_curve || []).length >= 2;
+  ui.view = liveIsMeaningful(ui.data) || !replayReady ? (live >= 2 || !replayReady ? "live" : "replay") : "replay";
+}
+function seriesFor(view) {
+  const d = ui.data;
+  if (!d) return { pts: [], base: null };
+  const raw = view === "live" ? d.equity_curve : d.backtest && d.backtest.equity_curve;
+  const pts = (raw || []).map((p) => ({ t: toMs(p.t), f: p.equity, h: isNum(p.benchmark) ? p.benchmark : null }))
+    .filter((p) => p.t != null && isNum(p.f)).sort((a, b) => a.t - b.t);
+  const a = d.account || {};
+  const base = view === "live" && isNum(a.starting_capital) ? a.starting_capital : (pts[0] ? pts[0].f : null);
+  let last = base;
+  for (const p of pts) { if (isNum(p.h)) last = p.h; else p.h = last; }
+  if (pts.length === 1) pts.unshift({ t: pts[0].t - 60e3, f: base, h: base });
+  return { pts, base };
+}
+/** Each robot on its own, as if it had run the whole fund: its return against buy-and-hold for this view. */
+function strategyResults(view) {
+  const d = ui.data;
+  const live = view === "live";
+  const replay = (d.backtest && d.backtest.strategies) || [];
+  const holdRet = live ? (d.account || {}).benchmark_return_pct : d.backtest ? d.backtest.benchmark_return_pct : null;
+  return strategies().map((s) => {
+    const r = replay.find((x) => x.id === s.id);
+    const ret = live ? s.return_pct : r ? r.return_pct : null;
+    return { s, r, ret, holdRet, vs: isNum(ret) && isNum(holdRet) ? ret - holdRet : null };
+  });
+}
+function niceStep(range) {
+  const target = range / 9;
+  for (const s of [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000]) if (s >= target) return s;
+  return 10000;
+}
+/** The money domain of the towers: never let a small move look like a landslide, never let a gap look like a wipe-out. */
+function heroDomain(pts, base, extra) {
+  let lo = base, hi = base;
+  for (const p of pts) { lo = Math.min(lo, p.f, p.h); hi = Math.max(hi, p.f, p.h); }
+  for (const v of extra) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const minRange = base * 0.04;
+  if (hi - lo < minRange) { const c = (hi + lo) / 2; lo = c - minRange / 2; hi = c + minRange / 2; }
+  const r = hi - lo;
+  let max = base;
+  for (const p of pts) max = Math.max(max, p.f, p.h);
+  for (const v of extra) max = Math.max(max, v);
+  return { lo: lo - r * 0.9, hi: hi + r * 0.02, start: base, step: niceStep(r), max };
+}
+function sampleAt(pos) {
+  const s = hero.pts, n = s.length;
+  const i = Math.max(0, Math.min(n - 1, pos));
+  const a = Math.floor(i), b = Math.min(n - 1, a + 1), k = i - a;
+  const A = s[a], B = s[b];
+  const f = A.f + (B.f - A.f) * k, h = A.h + (B.h - A.h) * k, t = A.t + (B.t - A.t) * k;
+  return { t, f, h, frac: (t - hero.t0) / (hero.t1 - hero.t0 || 1) };
+}
+function posAtFrac(frac) {
+  const s = hero.pts, t = hero.t0 + Math.max(0, Math.min(1, frac)) * (hero.t1 - hero.t0);
+  let a = 0, b = s.length - 1;
+  while (b - a > 1) { const m = (a + b) >> 1; if (s[m].t <= t) a = m; else b = m; }
+  const span = s[b].t - s[a].t || 1;
+  return a + Math.max(0, Math.min(1, (t - s[a].t) / span));
+}
+const atEnd = () => hero.pos >= hero.pts.length - 1.001;
+/** What the towers should show now: the scrubbed moment, or one robot on its own at the end. */
+function heroTarget() {
+  const sid = hero.soloPreview || hero.solo;
+  const end = sampleAt(hero.pts.length - 1);
+  if (sid) {
+    const c = hero.chips.find((x) => x.s.id === sid);
+    if (c && isNum(c.ret)) return { t: end.t, f: hero.base * (1 + c.ret / 100), h: end.h, frac: 1, solo: c };
+  }
+  return sampleAt(hero.pos);
+}
+
+// ---------- the hero: headline, chips, overlay ----------
+const sceneTheme = () => (isLight() ? "light" : "dark");
+function renderHero() {
+  const d = ui.data;
+  renderControls();
+  const { pts, base } = seriesFor(ui.view);
+  const heroEl = $("hero");
+  heroEl.setAttribute("data-ready", "");
+  hero.chips = strategyResults(ui.view);
+  if (pts.length < 2 || !isNum(base)) {
+    hero.pts = []; hero.key = null;
+    const outage = d.status && d.status.state === "error";
+    heroEl.className = "hero flat waiting";
+    $("h-when").textContent = "";
+    patch($("h-num"), '<span class="wait">' + (outage ? "Waiting for prices" : ui.view === "live" ? "Live history starts now" : "Replaying 7 days") + "</span>", "");
+    $("h-verb").innerHTML = ""; $("h-usd").innerHTML = "";
+    $("verdict-sr").textContent = outage ? "No prices yet, so the 7-day replay cannot run." : "Replaying the last 7 days of " + dataWord(d) + " prices.";
+    $("ov").hidden = true;
+    $("scrub").hidden = true;
+    renderChips();
+    renderEmptyStage(outage);
+    $("mini-verdict").innerHTML = ""; $("mini-verdict").hidden = true;
+    return;
+  }
+  renderEmptyStage(null);
+  const last = pts[pts.length - 1];
+  const key = ui.view + "|" + pts.length + "|" + last.t + ":" + last.f + ":" + last.h + "|" + base + "|" + hero.chips.map((c) => c.ret).join(",");
+  const wasEnd = !hero.pts.length || atEnd();
+  const viewChanged = hero.key && hero.key.split("|")[0] !== ui.view;
+  if (key !== hero.key) {
+    hero.key = key;
+    hero.pts = pts; hero.base = base;
+    hero.t0 = pts[0].t; hero.t1 = last.t;
+    hero.dom = heroDomain(pts, base, hero.chips.filter((c) => isNum(c.ret)).map((c) => base * (1 + c.ret / 100)));
+    if (wasEnd || viewChanged) hero.pos = pts.length - 1;
+    else hero.pos = Math.min(hero.pos, pts.length - 1);
+    if (hero.scene) hero.scene.setDomain(hero.dom);
+    buildStrip();
+    layoutHero();
+    const lastHold = last.h, fr = (last.f / base - 1) * 100, hr = (lastHold / base - 1) * 100;
+    $("verdict-sr").textContent = verdictSentence(d, ui.view, fr, hr);
+    $("chart-summary").textContent = (ui.view === "live" ? "Live paper fund" : "Replay") + ": fund " + money(last.f) + " (" + signedPct(fr) + "), buy and hold " + money(lastHold) + " (" + signedPct(hr) + ").";
+    heroEl.title = verdictSentence(d, ui.view, fr, hr);
+    if (viewChanged && hero.scene && !reduced) runReplay(900);
+  }
+  renderChips();
+  renderMini();
+  heroEl.classList.remove("waiting");
+  $("stage").classList.toggle("is-live", d.mode !== "demo");
+  $("ov").hidden = !hero.scene;
+  $("scrub").hidden = !hero.pts.length;
+  renderFresh();
+  if (!hero.anim && !hero.soloTween) display(heroTarget());
+  maybeIntro();
+}
+function renderEmptyStage(outage) {
+  const box = $("chart");
+  let empty = box.querySelector(".race-empty");
+  if (outage === null) { if (empty) empty.remove(); box.classList.remove("empty"); return; }
+  box.classList.add("empty");
+  const html = "<div>" + icon(outage ? "empty" : "warmup", 120) + "</div>";
+  if (!empty) { empty = document.createElement("div"); empty.className = "race-empty"; box.appendChild(empty); }
+  if (empty._html !== html) { empty.innerHTML = html; empty._html = html; watchIcons(empty); }
+}
+function renderMini() {
+  const end = sampleAt(hero.pts.length - 1);
+  const gap = ((end.f - end.h) / hero.base) * 100, cls = direction(gap, 2);
+  const mini = $("mini-verdict");
+  mini.className = "mini-verdict " + cls;
+  patch(mini, '<b>' + arrow(cls) + esc(signedNum(gap, 2)) + " pts</b><span>vs hold</span>", "");
+}
+function renderControls() {
+  const d = ui.data;
+  const liveCount = (d.equity_curve || []).length;
+  $("view-live").disabled = liveCount < 2;
+  $("view-live").title = liveCount < 2 ? "The live paper fund's history starts with the next update" : "The live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under a day old: mostly entry fees so far)");
+  $("view-replay").disabled = !(d.backtest && (d.backtest.equity_curve || []).length >= 2);
+  $("view-replay").title = "The last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
+  $("view-live").setAttribute("aria-pressed", String(ui.view === "live"));
+  $("view-replay").setAttribute("aria-pressed", String(ui.view === "replay"));
+}
+/** One chip per robot: its Blender icon, a short name and its own gap; hover previews it alone, a press pins it. */
+function renderChips() {
+  const box = $("chips");
+  const ids = hero.chips.map((c) => c.s.id).join(",");
+  if (box._ids !== ids) {
+    box.innerHTML = hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false">' +
+      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.8"') + '<span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
+      '</span></span><i class="cb" aria-hidden="true"><i></i></i><b class="cv"></b></button>').join("");
+    box._ids = ids;
+    watchIcons(box);
+  }
+  const maxVs = Math.max(0.01, ...hero.chips.map((c) => (isNum(c.vs) ? Math.abs(c.vs) : 0)));
+  hero.chips.forEach((c) => {
+    const b = box.querySelector('[data-sid="' + c.s.id + '"]');
+    if (!b) return;
+    const dir = isNum(c.vs) ? direction(c.vs, 2) : "flat";
+    // a diverging bar centred on zero: losing robots grow left, winning ones right, small values stay visible
+    const bar = b.querySelector(".cb");
+    bar.className = "cb " + dir;
+    const w = isNum(c.vs) ? Math.max(3, (Math.abs(c.vs) / maxVs) * 50) : 0;
+    const fill = bar.firstChild;
+    fill.style.width = w.toFixed(1) + "%";
+    fill.style.left = dir === "down" ? (50 - w).toFixed(1) + "%" : "50%";
+    const v = b.querySelector(".cv");
+    const html = isNum(c.vs) ? arrow(dir) + esc(signedNum(c.vs, 2)) : "\u2013";
+    if (v.innerHTML !== html) v.innerHTML = html;
+    v.className = "cv " + dir;
+    b.setAttribute("aria-pressed", String(hero.solo === c.s.id));
+    b.setAttribute("aria-label", plainName(c.s) + (isNum(c.vs) ? ": " + signedNum(c.vs, 2) + " points against buy-and-hold on its own. Press to show it alone." : ": no result yet"));
+    b.title = plainName(c.s) + " on its own" + (isNum(c.ret) ? ": " + signedPct(c.ret) + " vs buy-and-hold " + signedPct(c.holdRet) : "");
+    b.disabled = !isNum(c.ret);
+  });
+}
+/** Paint one moment: the headline, the towers, the overlay and the timeline strip. */
+function display(v) {
+  if (!hero.pts.length || !v) return;
+  hero.shown = v;
+  const base = hero.base;
+  const gap = ((v.f - v.h) / base) * 100, cls = direction(gap, 2);
+  // the opening replay is a flourish, not a question: it moves the towers but keeps the headline free of dates
+  const past = !v.solo && v.frac < 0.999 && !hero.intro;
+  const heroEl = $("hero");
+  heroEl.className = "hero " + cls + (past ? " past" : "") + (v.solo ? " solo" : "");
+  const when = v.solo ? esc(plainName(v.solo.s) + " alone") : past ? "Viewing " + esc(fullFmt.format(v.t)) : "";
+  setHtml($("h-when"), when);
+  setHtml($("h-num"), bigNumber(gap));
+  setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>");
+  const fr = (v.f / base - 1) * 100, hr = (v.h / base - 1) * 100;
+  const pc = (x) => '<i class="pc ' + direction(x, 2) + '">(' + esc(signedPct(x)) + ")</i>";
+  setHtml($("h-usd"), '<span class="fv">' + dollars(v.f) + pc(fr) + '</span><span class="vs">vs ' + esc(money(v.h, { dp: 0 })) + pc(hr) + "</span>");
+  if (hero.scene) {
+    hero.scene.setStart(hero.scrubbing && !hero.drag);
+    hero.scene.setValues(v.f, v.h, v.frac);
+    layoutOverlay(v);
+    hero.scene.render();
+  } else layoutStrip(null);
+  updateStrip(v);
+  const pct = Math.round(v.frac * 100);
+  const chart = $("chart");
+  if (chart.getAttribute("aria-valuenow") !== String(pct)) {
+    chart.setAttribute("aria-valuenow", String(pct));
+    chart.setAttribute("aria-valuetext", fullFmt.format(v.t) + ": " + signedNum(gap, 2) + " points versus buy and hold");
+  }
+}
+function setHtml(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
+const isLiveMode = () => !!(ui.data && ui.data.mode !== "demo");
+/** Live prices: a pulsing dot and the age of the last update in the control row, amber once it is over 2 minutes old. */
+function renderFresh() {
+  const el = $("fresh");
+  const st = ui.data && ui.data.status;
+  const last = st && (st.last_update || st.last_good_update);
+  if (!isLiveMode() || !last) { el.hidden = true; return; }
+  const age = Date.now() - (toMs(last) || 0);
+  el.hidden = false;
+  el.className = "fresh" + (age > 120e3 ? " stale" : "");
+  const a = ago(last);
+  setHtml(el, '<i class="livedot"></i>Live prices <span class="ago">' + esc(a === "now" ? "just now" : a + " ago") + "</span>");
+  el.title = "Prices updated " + fullTime(last) + (age > 120e3 ? ". No fresh update for over 2 minutes." : "");
+}
+
+// the overlay: name plates at the tower bases, the trophy on the leader, the start level, the gap bracket
+const ov = {};
+function overlayEls() {
+  if (ov.ready) return ov;
+  for (const id of ["o-dim", "o-gap", "o-trophy", "o-tag-f", "o-tag-h", "o-water"]) ov[id] = $(id);
+  ov["o-trophy"].innerHTML = icon("win", 128, "");
+  watchIcons(ov["o-trophy"]);
+  ov.ready = true;
+  return ov;
+}
+function at(el, x, y) { el.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)"; }
+function layoutOverlay(v) {
+  const A = hero.scene && hero.scene.anchors();
+  if (!A) return;
+  const o = overlayEls();
+  const box = $("chart"), W = box.clientWidth, H = box.clientHeight;
+  const stacked = hero.scene.mode === "stacked";
+  const base = hero.base;
+  // each tower's name on a small plate lying on the plinth, right in front of its base
+  const tf = o["o-tag-f"], th = o["o-tag-h"];
+  const fname = v.solo ? plainName(v.solo.s) : "Fund";
+  if (tf.textContent !== fname) tf.textContent = fname;
+  at(tf, A.plateF.x, A.plateF.y); at(th, A.plateH.x, A.plateH.y);
+  // the trophy stands on the leader's cap
+  const tro = o["o-trophy"];
+  tro.classList.toggle("off", !A.trophy);
+  if (A.trophy) { const s = tro.offsetWidth || 128; at(tro, A.trophy.x - s / 2, A.trophy.y - s * 0.86); }
+  // the start level: shown while looking back in time, beside the thin line on the towers
+  const water = o["o-water"];
+  water.title = "Start: " + money(base) + ". The thin line on each tower marks it.";
+  water.classList.toggle("on", !!(hero.scrubbing && !hero.drag));
+  const ww = water.offsetWidth || 40;
+  if (A.water.x - 14 - ww >= 4) { water.classList.remove("r"); at(water, A.water.x - 4, A.water.y); }
+  else { water.classList.add("r"); at(water, A.waterR.x + 4, A.waterR.y); }
+  // the gap bracket: extension lines from both tower tops to a dimension line between them, labelled in dollars
+  const gapUsd = v.f - v.h, dir = direction(gapUsd, 2);
+  const yF = A.topF.y, yH = A.topH.y, mx = (A.cornerF.x + A.cornerH.x) / 2;
+  const len = Math.abs(yF - yH);
+  const gEl = o["o-gap"], svg = o["o-dim"];
+  const show = len >= 4;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  if (show) {
+    const y0 = Math.min(yF, yH), y1 = Math.max(yF, yH);
+    const ext = (x1, y, x2) => '<line class="ext" x1="' + x1.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+    const cap = (y) => '<line class="cap" x1="' + (mx - 7).toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + (mx + 7).toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+    svg.innerHTML = '<g class="' + dir + '">' + ext(A.cornerF.x + 4, yF, mx + 10) + ext(A.cornerH.x - 4, yH, mx - 10) +
+      '<line class="dim" x1="' + mx.toFixed(1) + '" y1="' + y0.toFixed(1) + '" x2="' + mx.toFixed(1) + '" y2="' + y1.toFixed(1) + '"/>' + cap(y0) + cap(y1) + "</g>";
+    gEl.className = "o-gap " + dir;
+    const txt = money(gapUsd, { sign: true, dp: 0 });
+    if (gEl.textContent !== txt) gEl.textContent = txt;
+    gEl.title = "The gap in dollars: fund minus buy-and-hold, on " + money(base, { dp: 0 }) + " each";
+    const gh = gEl.offsetHeight || 28;
+    // on the line when it is long enough to carry the label; on phones (and short gaps) it rides above the bracket
+    if (!stacked && len > gh + 18) { gEl.classList.remove("side", "above"); at(gEl, mx, (y0 + y1) / 2); }
+    else if (stacked) { gEl.classList.remove("side"); gEl.classList.add("above"); at(gEl, mx, y0 - 8); }
+    else { gEl.classList.remove("above"); gEl.classList.add("side"); at(gEl, mx + 12, (y0 + y1) / 2); }
+  } else { svg.innerHTML = ""; gEl.className = "o-gap off"; }
+  layoutStrip(A, W, H);
+}
+
+// ---------- the timeline strip: fund against buy-and-hold over the period, the scrubbed moment, its date ----------
+const STRIP_N = 180;
+function buildStrip() {
+  const svg = $("sc-svg");
+  const n = hero.pts.length;
+  if (n < 2) { svg.innerHTML = ""; hero.strip = null; return; }
+  const smp = [];
+  for (let i = 0; i < STRIP_N; i++) { const p = sampleAt(posAtFrac(i / (STRIP_N - 1))); smp.push({ x: (i / (STRIP_N - 1)) * 1000, f: p.f, h: p.h }); }
+  let lo = Infinity, hi = -Infinity;
+  for (const p of smp) { lo = Math.min(lo, p.f, p.h); hi = Math.max(hi, p.f, p.h); }
+  const r = Math.max(hi - lo, hero.base * 0.004);
+  lo -= r * 0.08; hi += r * 0.08;
+  const Y = (v) => 3 + (1 - (v - lo) / (hi - lo)) * 34;
+  const pt = (p, k) => p.x.toFixed(1) + "," + Y(p[k]).toFixed(2);
+  // the space between the two lines, coloured by who leads at that moment
+  let fills = "";
+  let i = 0;
+  const sgn = (p) => { const g = ((p.f - p.h) / hero.base) * 100; return Math.abs(g) < 0.005 ? 0 : g > 0 ? 1 : -1; };
+  while (i < smp.length - 1) {
+    const s = sgn(smp[i + 1]) || sgn(smp[i]);
+    let j = i + 1;
+    while (j < smp.length - 1 && (sgn(smp[j + 1]) || s) === s) j++;
+    const seg = smp.slice(i, j + 1);
+    if (s) fills += '<polygon class="' + (s > 0 ? "up" : "down") + '" points="' + seg.map((p) => pt(p, "f")).join(" ") + " " + seg.slice().reverse().map((p) => pt(p, "h")).join(" ") + '"/>';
+    i = j;
+  }
+  const line = (k, cls) => '<polyline class="' + cls + '" points="' + smp.map((p) => pt(p, k)).join(" ") + '"/>';
+  const span = hero.t1 - hero.t0 || 1;
+  const ticks = tickTimes(hero.t0, hero.t1, 12).map((x) => {
+    const tx = (((x.t - hero.t0) / span) * 1000).toFixed(1);
+    return '<line class="tk" x1="' + tx + '" x2="' + tx + '" y1="0" y2="40"/>';
+  }).join("");
+  const body = ticks + fills + line("h", "hl") + line("f", "fl");
+  svg.innerHTML = '<defs><clipPath id="sc-past"><rect id="sc-past-r" x="0" y="0" width="1000" height="40"/></clipPath>' +
+    '<clipPath id="sc-fut"><rect id="sc-fut-r" x="1000" y="0" width="0" height="40"/></clipPath></defs>' +
+    '<g clip-path="url(#sc-past)">' + body + '</g><g class="fut" clip-path="url(#sc-fut)">' + body + "</g>";
+  hero.strip = { smp, Y };
+  const t0 = $("sc-t0"), d0 = dateFmt.format(hero.t0);
+  if (t0.textContent !== d0) t0.textContent = d0;
+}
+/** Place the strip right under the plinth, as wide as the plinth's top face (a fixed band without a scene). */
+function layoutStrip(A, W, H) {
+  const el = $("scrub"), box = $("chart");
+  W = W || box.clientWidth; H = H || box.clientHeight;
+  const stacked = W < 560;
+  let x0, x1, y;
+  if (A) {
+    x0 = Math.max(stacked ? 14 : 24, A.slabLeft.x + (stacked ? 6 : 28));
+    x1 = Math.min(W - (stacked ? 14 : 24), A.slabRight.x - (stacked ? 6 : 28));
+    // the plinth's front corner is rounded, so its visible edge sits a little above the projected corner
+    y = Math.min(H - (stacked ? 46 : 62), A.slabFront.y + (stacked ? 2 : 8));
+  } else { x0 = 32; x1 = W - 32; y = H - 70; }
+  el.style.left = x0.toFixed(1) + "px"; el.style.width = (x1 - x0).toFixed(1) + "px";
+  el.style.top = y.toFixed(1) + "px";
+  hero.groove = { x0, x1 };
+}
+function updateStrip(v) {
+  const st = hero.strip;
+  if (!st) return;
+  const f = Math.max(0, Math.min(1, v.frac));
+  const cx = (f * 1000).toFixed(1);
+  const past = $("sc-past-r"), fut = $("sc-fut-r");
+  if (past) { past.setAttribute("width", cx); fut.setAttribute("x", cx); fut.setAttribute("width", (1000 - f * 1000).toFixed(1)); }
+  const el = $("scrub"), w = el.clientWidth || 1, svgH = $("sc-svg").clientHeight || 40;
+  const cur = $("sc-cur");
+  cur.style.transform = "translateX(" + (f * w).toFixed(1) + "px)";
+  const fy = (st.Y(v.solo ? st.smp[st.smp.length - 1].f : v.f) / 40) * svgH;
+  cur.firstChild.style.transform = "translateY(" + fy.toFixed(1) + "px)";
+  cur.className = "sc-cur " + direction(v.f - v.h, 2);
+  const flag = $("sc-flag");
+  const on = hero.scrubbing && !hero.drag && !v.solo;
+  flag.classList.toggle("on", on);
+  if (on) {
+    const txt = fullFmt.format(v.t);
+    if (flag.textContent !== txt) flag.textContent = txt;
+    const fw = flag.offsetWidth || 90;
+    flag.style.transform = "translateX(" + Math.max(-8, Math.min(w - fw + 8, f * w - fw / 2)).toFixed(1) + "px)";
+  }
+  el.classList.toggle("at-end", f > 0.985 && !on);
+}
+
+// ---------- the hero: scene lifecycle, layout, motion ----------
+function hasWebGL2() {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2");
+    if (!gl) return false;
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    return true;
+  } catch (e) { return false; }
+}
+async function initScene() {
+  try {
+    const mod = await import("./scene.js");
+    const webgl = hasWebGL2();
+    try { hero.scene = mod.createTowers($("chart"), { webgl, theme: sceneTheme() }); }
+    catch (err) { hero.scene = webgl ? mod.createTowers($("chart"), { webgl: false, theme: sceneTheme() }) : null; }
+    hero.state = hero.scene ? (hero.scene.canvas ? "3d" : "svg") : "none";
+  } catch (err) {
+    hero.scene = null; hero.state = "none";
+    return;
+  }
+  layoutHero();
+  if (hero.pts.length) { $("ov").hidden = false; display(heroTarget()); }
+  maybeIntro();
+}
+function layoutHero() {
+  const sc = hero.scene;
+  if (!sc || !hero.dom) return;
+  const box = $("chart"), w = box.clientWidth, h = box.clientHeight;
+  if (w < 20 || h < 20) return;
+  const mode = w >= 560 ? "wide" : "stacked";
+  // the bottom padding holds the timeline strip under the plinth; spare height goes above the towers
+  const pad = mode === "wide" ? { t: 96, r: 36, b: 92, l: 36 } : { t: 40, r: 10, b: 50, l: 10 };
+  sc.layout(mode, pad, w, h);
+  sc.setDomain(hero.dom);
+  if (hero.shown) display(hero.shown);
+}
+function stopAnim() { if (hero.anim) { cancelAnimationFrame(hero.anim.raf); hero.anim = null; } }
+function animatePos(target, ms) {
+  stopAnim();
+  if (reduced || ms <= 0) { hero.pos = target; display(heroTarget()); return; }
+  const from = hero.pos, t0 = performance.now();
+  const a = { raf: 0 };
+  hero.anim = a;
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const step = (now) => {
+    if (hero.anim !== a) return;
+    const k = Math.min(1, (now - t0) / ms);
+    hero.pos = from + (target - from) * ease(k);
+    display(heroTarget());
+    if (k < 1) a.raf = requestAnimationFrame(step); else { hero.anim = null; if (hero.intro) { hero.intro = false; display(heroTarget()); } }
+  };
+  a.raf = requestAnimationFrame(step);
+}
+function runReplay(ms) {
+  if (!hero.pts.length) return;
+  const end = hero.pts.length - 1;
+  hero.solo = null; hero.soloPreview = null; renderChips();
+  if (reduced) { hero.pos = end; display(heroTarget()); return; }
+  hero.scrubbing = false;
+  stopAnim();
+  hero.pos = 0;
+  display(heroTarget());
+  animatePos(end, ms);
+}
+function maybeIntro() {
+  if (hero.introDone || !hero.scene || !hero.pts.length) return;
+  hero.introDone = true;
+  if (!reduced) { hero.intro = true; runReplay(1500); }
+}
+/** Swap the fund tower between the whole fund and one robot alone, with a short tween. */
+function setSolo(id, preview) {
+  if (preview) hero.soloPreview = id; else { hero.solo = id; hero.soloPreview = null; }
+  stopAnim();
+  hero.scrubbing = false;
+  hero.pos = hero.pts.length - 1;
+  renderChips();
+  const to = heroTarget(), from = hero.shown || to;
+  if (reduced) { display(to); return; }
+  const t0 = performance.now(), tw = {};
+  hero.soloTween = tw;
+  const step = (now) => {
+    if (hero.soloTween !== tw) return;
+    const k = Math.min(1, (now - t0) / 320), e = 1 - Math.pow(1 - k, 3);
+    display({ t: to.t, f: from.f + (to.f - from.f) * e, h: from.h + (to.h - from.h) * e, frac: from.frac + (to.frac - from.frac) * e, solo: to.solo || (k < 0.5 ? from.solo : null) });
+    if (k < 1) requestAnimationFrame(step); else { hero.soloTween = null; display(heroTarget()); }
+  };
+  requestAnimationFrame(step);
+}
+function scrubTo(frac) {
+  if (!hero.pts.length) return;
+  stopAnim();
+  hero.intro = false;
+  hero.soloTween = null;
+  if (hero.solo || hero.soloPreview) { hero.solo = null; hero.soloPreview = null; renderChips(); }
+  hero.scrubbing = true;
+  $("stage").classList.add("scrubbing");
+  hero.pos = posAtFrac(frac);
+  display(heroTarget());
+}
+function releaseScrub() {
+  if (!hero.scrubbing) return;
+  hero.scrubbing = false;
+  $("stage").classList.remove("scrubbing");
+  animatePos(hero.pts.length - 1, 520);
+}
+function fracFromX(clientX) {
+  const g = hero.groove;
+  if (!g) return 1;
+  const r = $("chart").getBoundingClientRect();
+  return Math.max(0, Math.min(1, (clientX - r.left - g.x0) / (g.x1 - g.x0 || 1)));
+}
+function bindHero() {
+  const box = $("chart"), hit = $("scrub");
+  let grab = null;
+  box.addEventListener("pointermove", (e) => {
+    if (grab && grab.id === e.pointerId) { scrubTo(fracFromX(e.clientX)); return; }
+    if (hero.drag && hero.drag.id === e.pointerId) {
+      const dx = e.clientX - hero.drag.x, dy = e.clientY - hero.drag.y;
+      if (!hero.drag.moved && Math.hypot(dx, dy) > 4) {
+        hero.drag.moved = true;
+        box.classList.add("dragging");
+        hero.scrubbing = false; $("stage").classList.remove("scrubbing");
+      }
+      if (hero.drag.moved && hero.scene) {
+        // a gentle turn: never far enough to show the slab's underside, and it springs back on release
+        hero.scene.setView(Math.max(-20, Math.min(20, dx * 0.13)), Math.max(-8, Math.min(8, -dy * 0.07)));
+        display(hero.shown || heroTarget());
+      }
+      return;
+    }
+    if (e.pointerType === "mouse" && !e.buttons) scrubTo(fracFromX(e.clientX));
+  });
+  box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !grab && !hero.drag) releaseScrub(); });
+  hit.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    grab = { id: e.pointerId };
+    try { box.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+    scrubTo(fracFromX(e.clientX));
+  });
+  box.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || !hero.scene || !hero.scene.canvas) return;
+    hero.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    try { box.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+  });
+  const end = (e) => {
+    if (grab && grab.id === e.pointerId) {
+      grab = null;
+      if (e.pointerType !== "mouse" || e.type === "pointercancel") releaseScrub();
+      return;
+    }
+    if (hero.drag && hero.drag.id === e.pointerId) {
+      const moved = hero.drag.moved;
+      hero.drag = null;
+      box.classList.remove("dragging");
+      if (moved) springYaw();
+    }
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+  box.addEventListener("keydown", (e) => {
+    const n = hero.pts.length - 1;
+    if (n < 1) return;
+    const stepK = Math.max(1, Math.round(n / 56));
+    const cur = hero.pos;
+    const next = { ArrowLeft: cur - stepK, ArrowRight: cur + stepK, ArrowDown: cur - stepK, ArrowUp: cur + stepK, PageUp: cur - stepK * 6, PageDown: cur + stepK * 6, Home: 0, End: n }[e.key];
+    if (e.key === "Escape") { releaseScrub(); return; }
+    if (next == null) return;
+    e.preventDefault();
+    const p = Math.max(0, Math.min(n, next));
+    scrubTo((sampleAt(p).t - hero.t0) / (hero.t1 - hero.t0 || 1));
+    const v = hero.shown;
+    $("chart-live").textContent = fullFmt.format(v.t) + ": fund " + money(v.f) + ", buy and hold " + money(v.h);
+  });
+  box.addEventListener("blur", releaseScrub);
+  $("play").addEventListener("click", () => { hero.intro = false; runReplay(2400); });
+  $("view-live").addEventListener("click", () => setView("live"));
+  $("view-replay").addEventListener("click", () => setView("replay"));
+  const chips = $("chips");
+  chips.addEventListener("pointerover", (e) => {
+    const b = e.target.closest(".chip");
+    if (b && e.pointerType === "mouse" && !b.disabled && hero.soloPreview !== b.dataset.sid) setSolo(b.dataset.sid, true);
+  });
+  chips.addEventListener("pointerout", (e) => {
+    const b = e.target.closest(".chip");
+    if (b && !b.contains(e.relatedTarget) && hero.soloPreview) setSolo(null, true);
+  });
+  chips.addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b || b.disabled) return;
+    setSolo(hero.solo === b.dataset.sid ? null : b.dataset.sid, false);
+  });
+  let pending = false;
+  new ResizeObserver(() => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; layoutHero(); });
+  }).observe(box);
+}
+function springYaw() {
+  const sc = hero.scene;
+  if (!sc) return;
+  const fromY = sc.yaw, fromP = sc.pitch, t0 = performance.now();
+  if (reduced || (!fromY && !fromP)) { sc.setView(0, 0); display(hero.shown || heroTarget()); return; }
+  const step = (now) => {
+    if (hero.drag) return;
+    // a short spring: overshoots a touch past rest, then settles
+    const k = Math.min(1, (now - t0) / 700);
+    const e = 1 - Math.exp(-6 * k) * Math.cos(k * 7.5);
+    sc.setView(k < 1 ? fromY * (1 - e) : 0, k < 1 ? fromP * (1 - e) : 0);
+    display(hero.shown || heroTarget());
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function setView(view) {
+  if (ui.view === view) return;
+  ui.view = view; ui.viewChosen = true;
+  hero.solo = null; hero.soloPreview = null; hero.scrubbing = false;
+  $("stage").classList.remove("scrubbing");
+  renderHero();
+}
+/** Date labels: whole days on a week, round hours on a day. */
+function tickTimes(t0, t1, max) {
+  const H = 3600e3, span = t1 - t0;
+  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 168 * H];
+  const off = new Date(t0).getTimezoneOffset() * 60e3;
+  const pad = span * 0.04;
+  const list = (step) => { const out = []; for (let t = Math.ceil((t0 + pad - off) / step) * step + off; t <= t1 - pad; t += step) out.push(t); return out; };
+  const step = steps.find((s) => list(s).length <= max) || 168 * H;
+  let prevMonth = null;
+  return list(step).map((t) => {
+    const dt = new Date(t);
+    let label;
+    if (step >= 24 * H) {
+      label = prevMonth === dt.getMonth() ? String(dt.getDate()) : dateFmt.format(dt);
+      prevMonth = dt.getMonth();
+    } else label = clockFmt.format(dt);
+    return { t, label };
+  });
+}
+
+// ---------- small visuals: sparkline, ring, mini towers, dots ----------
+function sparkline(values, dir, cls, noFill) {
+  const v = (values || []).filter(isNum);
+  const color = dir === "up" ? "var(--up)" : dir === "down" ? "var(--down)" : "var(--text-3)";
+  if (v.length < 2) return '<svg class="' + cls + '" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="16" y2="16" stroke="var(--line-2)" stroke-width="1.5" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/></svg>';
+  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = v.map((y, i) => (i / (v.length - 1) * 100).toFixed(2) + "," + (29 - ((y - lo) / span) * 26).toFixed(2));
+  const id = "g" + Math.random().toString(36).slice(2, 8);
+  const last = pts[pts.length - 1].split(",");
+  return '<svg class="' + cls + '" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">' +
+    '<defs><linearGradient id="' + id + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity="0.22"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>' +
+    (noFill ? "" : '<polygon points="0,32 ' + pts.join(" ") + ' 100,32" fill="url(#' + id + ')"/>') +
+    '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<line x1="' + last[0] + '" x2="' + last[0] + '" y1="' + last[1] + '" y2="' + last[1] + '" stroke="' + color + '" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+}
+function ring(pct) {
+  const C = 2 * Math.PI * 7;
+  const has = isNum(pct);
+  const off = has ? C * (1 - Math.max(0, Math.min(100, pct)) / 100) : C;
+  return '<svg viewBox="0 0 18 18" aria-hidden="true"><circle class="tr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6"' + (has ? "" : ' stroke-dasharray="1.5 2.5"') + '/>' +
+    '<circle class="pr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" transform="rotate(-90 9 9)"/></svg>';
+}
+function dots(pct, n) {
+  let s = "";
+  const on = isNum(pct) ? Math.round((Math.max(0, Math.min(100, pct)) / 100) * n) : 0;
+  for (let i = 0; i < n; i++) s += '<i class="' + (i < on ? "on" : "") + '"></i>';
+  return '<span class="dots" aria-hidden="true">' + s + "</span>";
+}
+/** This robot's return and buy-and-hold's as two bars on one zero-centred scale: the gap is the space between them. */
+function compareBars(name, ret, hold, reach) {
+  const bar = (label, v, cls) => {
+    const has = isNum(v), dir = has ? direction(v, 2) : "flat";
+    const w = has ? Math.max(1.5, (Math.abs(v) / reach) * 50) : 0;
+    return '<div class="cr ' + cls + '"><span class="cl">' + esc(label) + '</span><i class="cbar ' + dir + '"><i style="left:' + (dir === "down" ? 50 - w : 50).toFixed(1) + "%;width:" + w.toFixed(1) + '%"></i></i>' +
+      '<b class="' + dir + '">' + (has ? esc(signedPct(v)) : "\u2013") + "</b></div>";
+  };
+  return '<div class="cmp" title="Return over the period: this robot on its own, and buy-and-hold">' + bar(name, ret, "me") + bar("Hold", hold, "hd") + "</div>";
+}
+
+// ---------- strategies: each card is the hero's question for one robot, no jargon on the face ----------
+const PARAM_NAMES = { fast: "Fast EMA", slow: "Slow EMA", atr_period: "ATR period", atr_stop: "Trailing stop (x ATR)", window: "Average window", entry_z: "Buy below z-score", exit_z: "Sell at z-score", stop_pct: "Stop-loss %" };
+const PLAIN_HOW = {
+  trend: "Buys when a market starts climbing and holds while it keeps going up. Sells when the climb fades.",
+  meanrev: "Buys when a price drops well below its usual level and sells once it bounces back.",
+};
+function renderStrategies() {
+  const d = ui.data, box = $("strategies");
+  const liveBasis = liveIsMeaningful(d);
+  const rows = strategyResults(liveBasis ? "live" : "replay").map((x) => {
+    const r = x.r, s = x.s;
+    return Object.assign(x, { trades: liveBasis ? s.trades : r ? r.trades : s.trades, winRate: liveBasis ? s.win_rate : r ? r.win_rate : s.win_rate });
+  });
+  rows.sort((a, b) => (isNum(b.vs) ? b.vs : -Infinity) - (isNum(a.vs) ? a.vs : -Infinity));
+  // one shared scale for every card's two bars, centred on zero
+  const reach = Math.max(0.5, ...rows.flatMap((x) => [x.ret, x.holdRet]).filter(isNum).map(Math.abs));
+  const ids = rows.map((x) => x.s.id).join(",");
+  if (box._ids !== ids) {
+    box.innerHTML = rows.map(({ s }) => '<article class="card strat lift" id="strat-' + esc(s.id) + '" aria-label="' + esc(plainName(s)) + '">' +
+      '<div class="tile float" data-glyph="' + esc(plainName(s)) + '">' + icon(STRAT_ICONS[s.id] || "hold", 160, ' data-fit="0.78"') + '</div><div class="strat-main"></div>' +
+      '<div class="pop" popover id="pop-' + esc(s.id) + '"></div></article>').join("") ||
+      '<div class="card empty">' + icon("empty", 84) + "<span>No strategies yet</span></div>";
+    box._ids = ids;
+    watchIcons(box);
+  }
+  rows.forEach(({ s, r, ret, holdRet, vs, trades, winRate }) => {
+    const card = document.getElementById("strat-" + s.id);
+    if (!card) return;
+    const has = isNum(vs);
+    const cls = has ? direction(vs, 2) : "flat";
+    const exposure = isNum(s.exposure_pct) ? s.exposure_pct : 0;
+    // one muted line for the small facts; the gap to hold and the two bars carry the verdict
+    const meta = [
+      '<span title="Share of closed trades that made money"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b> wins</span>",
+      '<span title="Trades in this period"><b>' + esc(String(isNum(trades) ? trades : "\u2013")) + "</b> trades</span>",
+      '<span title="Share of its money in the market right now">' + (exposure > 0.5 ? "<b>" + esc(fmtNum(exposure, 0, 0)) + "%</b> invested" : "in cash") + "</span>",
+    ].join('<i class="dot" aria-hidden="true"></i>');
+    const body = '<div class="strat-top"><h3>' + esc(plainName(s)) + '</h3><button type="button" class="info" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works">i</button></div>' +
+      '<div class="strat-v"><div class="sv-l">' +
+      '<div class="vbig ' + cls + '" title="' + esc(has ? "Return " + signedPct(ret) + " vs buy-and-hold " + signedPct(holdRet) : "No result yet") + '">' +
+      (has ? bigNumber(vs) : "<span>\u2013</span>") + "</div>" +
+      (has ? "" : '<div class="vcap"><span class="muted">Waiting for its first signal</span></div>') + "</div>" +
+      compareBars("Robot", ret, holdRet, reach) + "</div>" +
+      '<div class="strat-foot">' + meta + "</div>";
+    const main = card.querySelector(".strat-main");
+    if (main._html !== body) { main.innerHTML = body; main._html = body; watchIcons(main); }
+    const params = s.params || {};
+    const pop = "<h4>" + esc(plainName(s)) + ' <small class="muted">(' + esc(s.name) + ")</small></h4><p>" + esc(PLAIN_HOW[s.id] || s.description || "") + "</p><dl>" +
+      Object.keys(params).map((k) => "<dt>" + esc(PARAM_NAMES[k] || k.replace(/_/g, " ")) + "</dt><dd>" + esc(params[k]) + "</dd>").join("") +
+      "<dt>Sleeve</dt><dd>" + esc(money(s.allocation, { dp: 0 })) + " start, " + esc(money(s.equity)) + " now</dd>" +
+      "<dt>Live return</dt><dd>" + esc(signedPct(s.return_pct)) + "</dd>" +
+      (r ? "<dt>Replay return</dt><dd>" + esc(signedPct(r.return_pct)) + "</dd>" : "") +
+      (r && isNum(r.max_drawdown_pct) ? "<dt>Replay max drawdown</dt><dd>" + esc(signedPct(r.max_drawdown_pct)) + "</dd>" : "") +
+      "<dt>Live trades</dt><dd>" + esc(String(s.trades || 0)) + (isNum(s.closed_trades) ? " (" + s.closed_trades + " closed)" : "") + "</dd></dl>" +
+      '<p style="margin:10px 0 0">' + esc(s.description || "") + " Long or flat only. Fees and slippage included.</p>";
+    const popEl = card.querySelector(".pop");
+    if (popEl._html !== pop) { popEl.innerHTML = pop; popEl._html = pop; }
+  });
+}
+
+// ---------- markets ----------
+function renderMarkets() {
+  const d = ui.data, box = $("markets");
+  const markets = d.markets || [];
+  const ids = markets.map((m) => m.symbol).join(",");
+  if (box._ids !== ids) {
+    box.innerHTML = markets.map((mk) => '<article class="mkt" id="mkt-' + esc(mk.symbol) + '" data-coin="' + esc(mk.symbol) + '" tabindex="0" aria-label="' + esc(mk.display || mk.symbol) + '">' +
+      '<div class="tile coin float" data-glyph="' + esc(coinName(mk.symbol)) + '">' + icon(COIN_ICONS[mk.symbol] || "empty", 96, ' data-still data-hover data-fit="0.86"') + '</div><div class="mkt-id"></div><div class="mkt-rest"></div></article>').join("") ||
+      '<div class="card empty">' + icon("warmup", 84) + "<span>Waiting for prices</span></div>";
+    box._ids = ids;
+    watchIcons(box);
+  }
+  markets.forEach((mk) => {
+    const card = document.getElementById("mkt-" + mk.symbol);
+    if (!card) return;
+    const spark = mk.sparkline || [];
+    const ch = mk.change_24h_pct;
+    const dir = isNum(ch) ? direction(ch, 2) : (spark.length >= 2 ? direction(spark[spark.length - 1] - spark[0], 6) : "flat");
+    const idHtml = '<span class="sym">' + esc(coinName(mk.symbol)) + (mk.stale && isNum(mk.price) ? '<span class="tag" title="No fresh quote' + (mk.updated ? " since " + esc(fullTime(mk.updated)) : "") + '">stale</span>' : "") + "</span>" +
+      '<span class="price num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
+      "<span>" + (isNum(ch) ? pill(ch) : "") + "</span>";
+    const src = mk.source || "";
+    const srcCls = src === "coinbase" ? "fallback" : src === "demo" ? "demo" : "";
+    const ref = mk.reference;
+    let spot = "";
+    if (ref) {
+      spot = ref.error
+        ? '<span class="spot" title="' + esc(ref.error) + '">spot \u2013</span>'
+        : '<span class="spot" title="' + esc((ref.label || "Spot") + " from " + sourceLabel(ref.source) + ", basis " + signedPct(ref.basis_pct) + (ref.stale ? ", market closed" : "")) + '">spot <b class="num">' + esc(price(ref.price)) + "</b></span>";
+    }
+    let rest;
+    const w = mk.warming_up;
+    if (w && !isNum(mk.price)) {
+      rest = '<div class="warm">' + icon("warmup", 28, " data-still") + '<div class="b"><i style="width:' + Math.max(3, Math.min(100, w.pct || 0)).toFixed(0) + '%"></i></div></div>';
+    } else {
+      rest = sparkline(spark, "flat", "spark", true);
+    }
+    rest += '<div class="mkt-foot">' + (spot || "") + '<span class="src ' + srcCls + '" title="Price source">' + esc(sourceLabel(src)) + "</span></div>";
+    const idEl = card.querySelector(".mkt-id"), restEl = card.querySelector(".mkt-rest");
+    if (idEl._html !== idHtml) { idEl.innerHTML = idHtml; idEl._html = idHtml; }
+    if (restEl._html !== rest) { restEl.innerHTML = rest; restEl._html = rest; watchIcons(restEl); }
+    const prev = ui.lastPrices[mk.symbol];
+    if (isNum(prev) && isNum(mk.price) && prev !== mk.price && !reduced) flash(idEl.querySelector(".price"), mk.price > prev);
+    ui.lastPrices[mk.symbol] = mk.price;
+  });
+}
+function flash(el, up) {
+  if (!el) return;
+  el.classList.remove("flash-up", "flash-down");
+  void el.offsetWidth;
+  el.classList.add(up ? "flash-up" : "flash-down");
+  setTimeout(() => el.classList.remove("flash-up", "flash-down"), 900);
+}
+
+// ---------- trades: a timeline per market (buys, sells, time held); the table lives behind Log ----------
+const SIDE_SVG = { buy: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11.5V2.5M3 6.5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sell: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M3 7.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' };
+/** The signal behind a trade in plain words; the engine's exact rule stays in the Log. */
+function signalTag(reason, side) {
+  const r = String(reason || "");
+  if (/^EMA .*crossed above/i.test(r)) return "Trend turned up";
+  if (/^EMA .*crossed below/i.test(r)) return "Trend turned down";
+  if (/^trailing stop/i.test(r)) return "Locked in after a drop";
+  if (/^stop-loss/i.test(r)) return "Cut a loss";
+  if (/^z-score .*below/i.test(r)) return "Price dipped";
+  if (/^z-score .*above/i.test(r)) return "Price spiked";
+  if (/reverted to mean|back to/i.test(r)) return "Price bounced back";
+  return side === "buy" ? "Entry" : "Exit";
+}
+function periodTrades(kind) {
+  const d = ui.data;
+  return kind === "live" ? d.trades || [] : (d.backtest && d.backtest.trades) || [];
+}
+function periodStats(kind) {
+  const d = ui.data, bt = d.backtest;
+  let trades, win;
+  if (kind === "replay") {
+    if (!bt || !bt.account) return null;
+    const ss = bt.strategies || [];
+    trades = bt.account.trades;
+    const tw = ss.reduce((x, s) => x + (isNum(s.win_rate) ? s.trades || 0 : 0), 0);
+    win = tw ? ss.reduce((x, s) => x + (isNum(s.win_rate) ? s.win_rate * (s.trades || 0) : 0), 0) / tw : null;
+  } else {
+    const ss = d.strategies || [];
+    trades = ss.reduce((x, s) => x + (s.trades || 0), 0);
+    const closed = ss.reduce((x, s) => x + (isNum(s.win_rate) ? s.closed_trades || 0 : 0), 0);
+    win = closed ? ss.reduce((x, s) => x + (isNum(s.win_rate) ? s.win_rate * (s.closed_trades || 0) : 0), 0) / closed : null;
+  }
+  return { trades, win };
+}
+const MARK_SVG = {
+  up: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.6 3.5h3.9v3.9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  down: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 4.6v3.9H4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+/** Width of a timeline track in pixels, for clustering markers that would overlap. */
+function trackWidth() {
+  const tr = document.querySelector("#act-body .tl-track");
+  if (tr && tr.clientWidth) return tr.clientWidth;
+  const body = $("act-body");
+  return Math.max(160, (body.clientWidth || 1000) - (narrowQuery.matches ? 106 : 248));
+}
+/** Fund, buy-and-hold and the gap between them in dollars, so the per-market rows add up to the hero. */
+function reconcile(kind) {
+  const d = ui.data, bt = d.backtest, a = d.account || {};
+  let start, fundPct, holdPct;
+  if (kind === "replay") {
+    const pts = (bt && bt.equity_curve) || [];
+    start = pts.length ? pts[0].equity : a.starting_capital;
+    fundPct = bt && bt.account ? bt.account.return_pct : null;
+    holdPct = bt ? bt.benchmark_return_pct : null;
+  } else { start = a.starting_capital; fundPct = a.return_pct; holdPct = a.benchmark_return_pct; }
+  if (!isNum(start) || !isNum(fundPct) || !isNum(holdPct)) return "";
+  const f = (start * fundPct) / 100, h = (start * holdPct) / 100, g = f - h, gd = direction(g, 0);
+  const term = (label, v) => '<span class="rc"><small>' + esc(label) + '</small><b class="' + direction(v, 0) + '">' + esc(money(v, { sign: true, dp: 0 })) + "</b></span>";
+  return '<div class="recon" title="What the fund made, against what buying and holding made: the gap is the dollar version of the headline">' +
+    term("Fund", f) + '<i class="op">vs</i>' + term("Hold", h) + '<i class="op" aria-hidden="true">\u2192</i>' +
+    '<span class="rc gap ' + gd + '"><b>' + arrow(gd) + esc(money(Math.abs(g), { dp: 0 })) + "</b><small>" + (gd === "down" ? "behind hold" : gd === "up" ? "ahead of hold" : "level") + "</small></span></div>";
+}
+/** Realized result per market on the trades shown, in the markets' order. */
+function assetNets(kind) {
+  const d = ui.data, list = periodTrades(kind);
+  const syms = (d.markets || []).map((m) => m.symbol);
+  list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
+  return syms.map((sym) => {
+    const mine = list.filter((t) => t.symbol === sym && isNum(t.realized_pnl));
+    return { sym, has: mine.length > 0, net: mine.reduce((x, t) => x + t.realized_pnl, 0), n: list.filter((t) => t.symbol === sym).length };
+  });
+}
+/** The collapsed trades card: the dollar reconciliation and each market's result, the timeline one click away. */
+function renderActSummary(kind) {
+  const nets = assetNets(kind);
+  const assets = nets.map((x) => '<span class="as" title="' + esc(coinName(x.sym) + ": " + x.n + " trades shown" + (x.has ? ", " + money(x.net, { sign: true }) + " realized" : "")) + '">' +
+    icon(COIN_ICONS[x.sym] || "empty", 64, ' data-still data-fit="0.84"') + "<b>" + esc(coinName(x.sym)) + "</b>" +
+    (x.has ? '<span class="tl-net ' + direction(x.net, 2) + '">' + arrow(direction(x.net, 2)) + esc(money(x.net, { sign: true, dp: 0 })) + "</span>" : '<span class="tl-net none">\u2013</span>') + "</span>").join("");
+  const open = !!ui.actOpen;
+  const html = reconcile(kind) + '<div class="assets">' + assets + "</div>" +
+    '<button type="button" class="btn act-toggle" aria-expanded="' + open + '" aria-controls="act-full">' + (open ? "Hide trades" : "Show trades") +
+    '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  const el = $("act-sum");
+  if (el._html !== html) { el.innerHTML = html; el._html = html; watchIcons(el); }
+  $("act-full").hidden = !open;
+  $("act-card").classList.toggle("open", open);
+}
+function timeline(kind) {
+  const d = ui.data, bt = d.backtest;
+  const list = periodTrades(kind).slice().sort((a, b) => (toMs(a.time) || 0) - (toMs(b.time) || 0));
+  let t0, t1;
+  if (kind === "replay") { t0 = toMs(bt && bt.from); t1 = toMs(bt && bt.to); }
+  else { t0 = toMs(d.account && d.account.inception); t1 = toMs(d.status && d.status.last_update) || Date.now(); }
+  const times = list.map((t) => toMs(t.time)).filter((x) => x != null);
+  if (t0 == null && times.length) t0 = Math.min(...times);
+  if (t1 == null && times.length) t1 = Math.max(...times);
+  if (t0 == null || t1 == null || t1 <= t0) return emptyBlock("empty", "No trades yet");
+  if (times.length) {
+    // the axis starts at the first trade shown, so no stretch of the track is empty by construction
+    const first = Math.min(...times), last = Math.max(...times);
+    t1 = Math.max(t1, last);
+    t0 = Math.max(t0, first - (t1 - first) * 0.03);
+    t0 = Math.min(t0, first);
+  }
+  const span = t1 - t0;
+  const X = (t) => (((t - t0) / span) * 100).toFixed(3) + "%";
+  const syms = (d.markets || []).map((m) => m.symbol);
+  list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
+  const openPos = new Set((d.positions || []).map((p) => p.strategy + "|" + p.symbol));
+  ui.tlTrades = list;
+  // markers closer than this (in time) share one count badge
+  const minGap = ((narrowQuery.matches ? 20 : 25) / trackWidth()) * span;
+  let rows = "";
+  for (const sym of syms) {
+    const mine = list.filter((t) => t.symbol === sym);
+    const net = mine.reduce((a, t) => a + (isNum(t.realized_pnl) ? t.realized_pnl : 0), 0);
+    const hasNet = mine.some((t) => isNum(t.realized_pnl));
+    // held spans: each buy until the next sell by the same robot in this market (or until now if still open)
+    const spans = [], open = {};
+    for (const t of mine) {
+      const ms = toMs(t.time);
+      if (t.side === "buy") { if (open[t.strategy] == null) open[t.strategy] = ms; }
+      else if (open[t.strategy] != null) { spans.push({ a: open[t.strategy], b: ms, s: t.strategy }); open[t.strategy] = null; }
+    }
+    for (const sid of Object.keys(open)) {
+      if (open[sid] != null && (kind === "replay" || openPos.has(sid + "|" + sym))) spans.push({ a: open[sid], b: t1, s: sid, open: true });
+    }
+    let track = '<i class="tl-line"></i>';
+    for (const sp of spans) {
+      track += '<i class="tl-span' + (sp.open ? " open" : "") + (sp.s === "meanrev" ? " lo" : "") + '" style="left:calc(' + X(sp.a) + " + 1px);width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + ' - 2px))"></i>';
+    }
+    // clusters: greedy from the left, each holds every marker within minGap of its first one
+    const groups = [];
+    for (const t of mine) {
+      const ms = toMs(t.time);
+      const g = groups[groups.length - 1];
+      if (g && ms - g.t0 < minGap) { g.items.push(t); g.t1 = ms; } else groups.push({ t0: ms, t1: ms, items: [t] });
+    }
+    // a badge sits at its group's middle, so neighbours can still touch: merge until every pair is clear
+    for (let k = 1; k < groups.length;) {
+      const a = groups[k - 1], b = groups[k];
+      if ((b.t0 + b.t1) / 2 - (a.t0 + a.t1) / 2 < minGap) { a.items.push(...b.items); a.t1 = b.t1; groups.splice(k, 1); k = Math.max(1, k - 1); } else k++;
+    }
+    for (const g of groups) {
+      const mid = (g.t0 + g.t1) / 2;
+      if (g.items.length === 1) {
+        const t = g.items[0], i = list.indexOf(t);
+        const sell = t.side === "sell";
+        const res = sell && isNum(t.realized_pnl) ? direction(t.realized_pnl, 2) : "flat";
+        const label = (sell ? "Sold " : "Bought ") + coinName(sym) + ", " + fullTime(t.time) + (sell && isNum(t.realized_pnl) ? ", " + money(t.realized_pnl, { sign: true }) : "");
+        track += '<button type="button" class="tl-m ' + (sell ? "sell " + res : "buy") + (t.strategy === "meanrev" ? " lo" : "") + '" style="left:' + X(mid) + '" data-i="' + i + '" aria-label="' + esc(label) + '">' +
+          (sell && res !== "flat" ? MARK_SVG[res] : "") + "</button>";
+      } else {
+        const sells = g.items.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
+        const pnl = sells.reduce((x, t) => x + t.realized_pnl, 0);
+        const res = sells.length ? direction(pnl, 2) : "flat";
+        const label = g.items.length + " trades in " + coinName(sym) + " around " + fullTime(mid) + (sells.length ? ", " + money(pnl, { sign: true }) + " realized" : "");
+        track += '<button type="button" class="tl-m grp ' + res + '" style="left:' + X(mid) + '" data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '" aria-label="' + esc(label) + '">' + g.items.length + "</button>";
+      }
+    }
+    rows += '<div class="tl-row"><div class="tl-id">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-fit="0.84"') + "<b>" + esc(coinName(sym)) + "</b>" +
+      (hasNet ? '<span class="tl-net ' + direction(net, 2) + '" title="Realized on the trades shown">' + arrow(direction(net, 2)) + esc(money(net, { sign: true, dp: 0 })) + "</span>" : '<span class="tl-net none">\u2013</span>') +
+      '</div><div class="tl-track">' + track + "</div></div>";
+  }
+  const ticks = tickTimes(t0, t1, narrowQuery.matches ? 4 : 7);
+  const axis = '<div class="tl-axis"><span class="tl-gut"></span><div class="tl-ax">' + ticks.map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
+    (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
+  const key = '<div class="tl-foot"><div class="tl-key" aria-hidden="true"><span><i class="k buy"></i>Buy</span><span><i class="k sell up">' + MARK_SVG.up + '</i>Sold up</span>' +
+    '<span><i class="k sell down">' + MARK_SVG.down + '</i>Sold down</span><span><i class="k grp">3</i>Several</span><span><i class="k held"></i>Held</span></div></div>';
+  return '<div class="tl">' + rows + axis + "</div>" + key;
+}
+function tradeTip(btn) {
+  const tip = $("tl-tip");
+  if (!btn) { tip.hidden = true; return; }
+  if (btn.dataset.c) {
+    const items = btn.dataset.c.split(",").map((i) => (ui.tlTrades || [])[+i]).filter(Boolean);
+    if (!items.length) { tip.hidden = true; return; }
+    const lines = items.slice(0, 5).map((t) => {
+      const sell = t.side === "sell";
+      return '<div class="cl"><span class="side ' + (sell ? "sell" : "buy") + '">' + SIDE_SVG[sell ? "sell" : "buy"] + (sell ? "Sell" : "Buy") + "</span>" +
+        '<span class="w">' + esc(fullTime(t.time)) + "</span>" + (sell && isNum(t.realized_pnl) ? '<span class="pp ' + direction(t.realized_pnl, 2) + '">' + esc(money(t.realized_pnl, { sign: true })) + "</span>" : "") + "</div>";
+    }).join("") + (items.length > 5 ? '<div class="m">and ' + (items.length - 5) + " more</div>" : "");
+    tip.innerHTML = '<div class="h"><b>' + esc(coinName(items[0].symbol)) + "</b><span class=\"muted\">" + items.length + " trades</span></div>" + lines;
+    placeTradeTip(tip, btn);
+    return;
+  }
+  const t = (ui.tlTrades || [])[+btn.dataset.i];
+  if (!t) { tip.hidden = true; return; }
+  const sell = t.side === "sell";
+  const res = isNum(t.realized_pnl) ? '<span class="pp ' + direction(t.realized_pnl, 2) + '">' + arrow(direction(t.realized_pnl, 2)) + esc(money(t.realized_pnl, { sign: true })) + "</span>" : "";
+  const s = strategies().find((x) => x.id === t.strategy);
+  tip.innerHTML = '<div class="h"><span class="side ' + (sell ? "sell" : "buy") + '">' + SIDE_SVG[sell ? "sell" : "buy"] + (sell ? "Sell" : "Buy") + "</span><b>" + esc(coinName(t.symbol)) + "</b>" + res + "</div>" +
+    '<div class="r">' + icon(STRAT_ICONS[t.strategy] || "hold", 28, " data-still") + "<span>" + esc(s ? plainName(s) : t.strategy) + ": " + esc(signalTag(t.reason, t.side)) + "</span></div>" +
+    '<div class="m num">' + esc(money(t.notional, { dp: 0 })) + " at " + esc(price(t.price)) + " \u00B7 " + esc(fullTime(t.time)) + "</div>";
+  watchIcons(tip);
+  placeTradeTip(tip, btn);
+}
+function placeTradeTip(tip, btn) {
+  tip.hidden = false;
+  const card = tip.parentElement.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  const x = Math.max(8, Math.min(card.width - tw - 8, b.left - card.left + b.width / 2 - tw / 2));
+  let y = b.top - card.top - th - 10;
+  if (y < 8) y = b.bottom - card.top + 10;
+  tip.style.transform = "translate(" + x.toFixed(0) + "px," + y.toFixed(0) + "px)";
+}
+/** Buys whose position is still open: no later sell by the same strategy in the same market. */
+function openBuys(list, positions) {
+  const open = new Set();
+  if (positions) {
+    list.forEach((t) => { if (t.side === "buy" && positions.some((p) => p.strategy === t.strategy && p.symbol === t.symbol)) open.add(t); });
+    const seen = new Set();
+    list.forEach((t) => { if (open.has(t)) { const k = t.strategy + "|" + t.symbol; if (seen.has(k)) open.delete(t); seen.add(k); } });
+    return open;
+  }
+  const sold = new Set();
+  list.forEach((t) => {
+    const k = t.strategy + "|" + t.symbol;
+    if (t.side === "sell") sold.add(k);
+    else if (!sold.has(k)) { open.add(t); sold.add(k); }
+  });
+  return open;
+}
+function pnlCell(v, openWord, title) {
+  if (isNum(v)) { const dir = direction(v, 2); return '<span class="pp ' + dir + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + arrow(dir) + esc(money(v, { sign: true })) + "</span>"; }
+  return '<span class="pp none" title="' + esc(title || "") + '">' + esc(openWord) + "</span>";
+}
+function tradeRow(t, isOpen) {
+  const buy = t.side === "buy";
+  const pnl = isNum(t.realized_pnl) ? pnlCell(t.realized_pnl, "", "Realized on this sell, fees included")
+    : pnlCell(null, isOpen ? "open" : "closed", isOpen ? "Still held: the result is realized when it sells" : "Entry: the result shows on the sell that closed it");
+  const s = strategies().find((x) => x.id === t.strategy);
+  return '<li class="trow">' +
+    '<span class="side ' + (buy ? "buy" : "sell") + '">' + SIDE_SVG[buy ? "buy" : "sell"] + (buy ? "Buy" : "Sell") + "</span>" +
+    '<span class="asset">' + icon(COIN_ICONS[t.symbol] || "empty", 32, " data-still") + "<b>" + esc(coinName(t.symbol)) + "</b></span>" +
+    '<span class="amt num" title="' + esc("Size (notional): " + qty(t.qty) + " at " + price(t.price) + ", fee " + money(t.fee)) + '">' + esc(money(t.notional, { dp: 0 })) + "</span>" +
+    '<span class="px num">' + esc(price(t.price)) + "</span>" +
+    '<span class="pnl num">' + pnl + "</span>" +
+    '<span class="why"><b>' + esc(s ? plainName(s) : t.strategy) + "</b> " + esc(t.reason || "") + "</span>" +
+    agoTag(t.time) + "</li>";
+}
+const THEAD = '<li class="thead" aria-hidden="true"><span>Side</span><span>Asset</span><span class="r">Size</span><span class="r">Price</span><span class="r">Result</span><span>Robot and rule</span><span class="r">Age</span></li>';
+function renderActivity() {
+  const d = ui.data;
+  const live = d.trades || [], rep = (d.backtest && d.backtest.trades) || [], ev = d.events || [];
+  // the timeline follows the verdict: replay trades until the live fund is a day old
+  if (!ui.tabChosen) ui.tab = (liveIsMeaningful(d) || !rep.length) && live.length ? "trades" : rep.length ? "replay" : "trades";
+  if (ui.tab !== "log") ui.logKind = ui.tab === "trades" ? "live" : "replay";
+  if (!ui.logKind) ui.logKind = ui.tab === "trades" ? "live" : "replay";
+  document.querySelectorAll("#act-tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === ui.tab)));
+  const kind = ui.tab === "log" ? ui.logKind : ui.tab === "trades" ? "live" : "replay";
+  renderActSummary(kind);
+  const st = periodStats(kind);
+  const shown = periodTrades(kind).length;
+  const partial = st && isNum(st.trades) && st.trades > shown && ui.tab !== "log";
+  const stats = st ? '<span class="ring" title="Share of closed trades that made money">' + ring(st.win) + "<b>" + esc(isNum(st.win) ? fmtNum(st.win, 0, 0) + "%" : "\u2013") + "</b> wins</span>" +
+    '<span title="' + (partial ? "The track shows the latest " + shown + " of the period's " + st.trades + " trades" : "Trades in this period") + '">' +
+    (partial ? "latest <b>" + shown + "</b> of " : "") + "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades</span>" : "";
+  if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
+  let html = "", total = 0;
+  if (ui.tab === "log") {
+    const list = kind === "live" ? live : rep;
+    total = list.length;
+    const open = openBuys(list, kind === "live" ? d.positions || [] : null);
+    const lim = ui.showAll ? list : list.slice(0, ROWS);
+    const sorted = ev.slice().sort((a, b) => (toMs(b.time) || 0) - (toMs(a.time) || 0)).slice(0, ui.showAll ? 200 : 6);
+    const lv = { warning: "warn", warn: "warn", error: "err" };
+    html = '<div class="log-h">' + (kind === "live" ? "Paper fund trades" : "Replay trades") + "</div>" +
+      (list.length ? '<ul class="rows">' + THEAD + lim.map((t) => tradeRow(t, open.has(t))).join("") + "</ul>" : emptyBlock("empty", "No trades yet")) +
+      (sorted.length ? '<div class="log-h">Engine log</div><ul class="rows">' + sorted.map((e) => '<li class="ev"><i class="d ' + (lv[e.level] || "") + '" title="' + esc(e.level || "info") + '"></i><span>' + esc(e.message) + "</span>" + agoTag(e.time) + "</li>").join("") + "</ul>" : "");
+  } else {
+    html = timeline(kind);
+  }
+  const body = $("act-body");
+  if (body._html !== html) { body.innerHTML = html; body._html = html; watchIcons(body); $("tl-tip").hidden = true; }
+  const more = $("act-more");
+  more.hidden = ui.tab !== "log" || total <= ROWS;
+  more.textContent = ui.showAll ? "Show fewer" : "Show all " + total;
+}
+function emptyBlock(name, text) { return '<div class="empty">' + icon(name, 84) + "<span>" + esc(text) + "</span></div>"; }
+function bindActivity() {
+  $("act-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    ui.tab = b.dataset.tab; ui.tabChosen = true; ui.showAll = false;
+    renderActivity();
+  });
+  const body = $("act-body");
+  body.addEventListener("pointerover", (e) => tradeTip(e.target.closest(".tl-m")));
+  body.addEventListener("pointerout", (e) => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest(".tl-m")) tradeTip(null); });
+  body.addEventListener("focusin", (e) => tradeTip(e.target.closest(".tl-m")));
+  body.addEventListener("focusout", () => tradeTip(null));
+  $("act-more").addEventListener("click", () => { ui.showAll = !ui.showAll; renderActivity(); });
+  $("act-sum").addEventListener("click", (e) => {
+    if (!e.target.closest(".act-toggle")) return;
+    ui.actOpen = !ui.actOpen;
+    renderActivity();
+  });
+  let lastW = 0;
+  new ResizeObserver(() => {
+    const w = Math.round(body.clientWidth / 24);
+    if (w !== lastW && ui.data) { lastW = w; try { renderActivity(); } catch (err) { console.error(err); } }
+  }).observe(body);
+}
+
+function renderFooter() {
+  const d = ui.data;
+  $("footer-src").textContent = d.mode === "demo" ? "Synthetic prices (demo)" : "Prices: Kraken, Coinbase, Swissquote public feeds";
+  $("footer-meta").textContent = "v" + (d.version || "?") + (d.account && d.account.inception ? " \u00B7 fund started " + fullTime(d.account.inception) : "");
+  $("reset-capital").textContent = money(d.account && d.account.starting_capital, { dp: 0 });
+  $("reset-replay").textContent = "The replay of the last week's " + dataWord(d) + " prices is kept.";
+}
+
+// ---------- sticky header: hairline and the compact verdict once the headline scrolls away ----------
+function bindHeader() {
+  const bar = document.querySelector(".topbar");
+  let raf = 0;
+  const update = () => {
+    raf = 0;
+    bar.classList.toggle("scrolled", scrollY > 4);
+    const head = bar.getBoundingClientRect().bottom;
+    const h = $("hero").getBoundingClientRect();
+    $("hero").classList.toggle("tucked", h.top < head - 2);
+    $("mini-verdict").hidden = !(h.bottom < head + 8) || !$("mini-verdict").innerHTML;
+  };
+  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
+  addEventListener("resize", () => { if (!raf) raf = requestAnimationFrame(update); });
+  update();
+}
+
+// ---------- state + connection ----------
+function onState(d) {
+  if (!d || typeof d !== "object") return;
+  ui.data = d;
+  // warm the icon cache only after the first state: the stream and the scene must not queue behind images
+  if (!ui.preloaded) { ui.preloaded = true; setTimeout(preloadIcons, 0); }
+  chooseDefaultView();
+  const sections = [renderHeader, renderBanners, renderHero, renderStrategies, renderMarkets, renderActivity, renderFooter];
+  sections.forEach((fn) => { try { fn(); } catch (err) { console.error(fn.name, err); } });
+}
+function setConn(conn) {
+  if (ui.conn === conn) return;
+  ui.conn = conn;
+  renderHeader();
+  renderBanners();
+}
+let pollTimer = null, source = null;
+async function poll() {
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    onState(await res.json());
+    if (ui.conn !== "stream") setConn(window.EventSource ? "polling" : "stream");
+  } catch (err) {
+    setConn("offline");
+  }
+}
+function startPolling() { if (!pollTimer) { poll(); pollTimer = setInterval(poll, POLL_MS); } }
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+function connect() {
+  if (!window.EventSource) { startPolling(); return; }
+  source = new EventSource("/api/stream");
+  source.addEventListener("state", (e) => {
+    try { onState(JSON.parse(e.data)); } catch (err) { console.error(err); return; }
+    stopPolling();
+    setConn("stream");
+  });
+  source.onerror = () => {
+    if (ui.conn === "stream" || ui.conn === "connecting") setConn("reconnecting");
+    startPolling();
+    if (source.readyState === EventSource.CLOSED) { source.close(); setTimeout(connect, 5000); }
+  };
+}
+
+// ---------- reset dialog, theme, toast ----------
+function bindReset() {
+  const dlg = $("reset-dialog"), confirmBtn = $("reset-confirm"), err = $("reset-error");
+  $("reset-btn").addEventListener("click", () => { err.textContent = ""; dlg.showModal(); });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  confirmBtn.addEventListener("click", async () => {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Resetting";
+    err.textContent = "";
+    try {
+      const res = await fetch("/api/reset", { method: "POST", headers: { "X-MHF-Action": "reset" } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "The server refused (HTTP " + res.status + ").");
+      ui.viewChosen = false; ui.tabChosen = false; ui.lastPrices = {}; hero.key = null;
+      onState(body);
+      dlg.close();
+      toast("Fund reset. Starting fresh with " + money(body.account && body.account.starting_capital, { dp: 0 }) + " of paper money.");
+    } catch (e) {
+      err.textContent = "Reset failed: " + (e && e.message ? e.message : "could not reach the fund") + " Your fund is unchanged.";
+    } finally {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "Reset fund";
+    }
+  });
+}
+let toastTimer = null;
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 4000);
+}
+function themeChanged() {
+  refreshIcons();
+  if (hero.scene) { hero.scene.setTheme(sceneTheme()); layoutHero(); }
+}
+function bindTheme() {
+  const btn = $("theme-btn"), order = ["auto", "light", "dark"];
+  const current = () => document.documentElement.dataset.theme || "auto";
+  const label = () => btn.setAttribute("aria-label", "Theme: " + (current() === "auto" ? "automatic" : current()) + ". Switch theme");
+  label();
+  btn.addEventListener("click", () => {
+    const next = order[(order.indexOf(current()) + 1) % order.length];
+    if (next === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("mhf-theme", next); } catch (e) { /* private mode */ }
+    label();
+    btn.title = "Theme: " + next;
+    themeChanged();
+  });
+  lightQuery.addEventListener("change", themeChanged);
+  motionQuery.addEventListener("change", () => {
+    reduced = motionQuery.matches;
+    document.querySelectorAll("img[data-icon]").forEach(applyIcon);
+    if (reduced) { stopAnim(); if (hero.pts.length) { hero.pos = hero.pts.length - 1; display(heroTarget()); } }
+  });
+}
+
+watchIcons(document);
+// market coins hold a steady face still and spin only while their card is hovered
+function hoverIcons(card, on) { card.querySelectorAll("img[data-hover]").forEach((img) => { img._hover = on; applyIcon(img); }); }
+$("markets").addEventListener("pointerover", (e) => { const c = e.target.closest(".mkt"); if (c) hoverIcons(c, true); });
+$("markets").addEventListener("pointerout", (e) => { const c = e.target.closest(".mkt"); if (c && !c.contains(e.relatedTarget)) hoverIcons(c, false); });
+$("markets").addEventListener("focusin", (e) => { const c = e.target.closest(".mkt"); if (c) hoverIcons(c, true); });
+$("markets").addEventListener("focusout", (e) => { const c = e.target.closest(".mkt"); if (c) hoverIcons(c, false); });
+bindHero();
+bindActivity();
+bindReset();
+bindTheme();
+bindHeader();
+setInterval(updateClock, 1000);
+connect();
+initScene();

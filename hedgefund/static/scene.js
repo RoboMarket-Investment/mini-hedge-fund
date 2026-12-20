@@ -1,0 +1,577 @@
+// The hero object: two isometric clay towers on one rounded plinth. The fund tower stands on the left,
+// buy-and-hold on the right; each tower's height is its equity at the scrubbed moment. The leader wears a
+// teal cap, the trailing tower shows its shortfall as a glass ghost box. Labels, the gap bracket, the trophy
+// and the timeline strip are HTML/SVG that app.js places at the screen points this module projects (anchors()).
+//
+// Camera and light follow blender/make_icons.py, so the plinth sits in the same clay world as the icons:
+// orthographic, 48 degrees yaw, 35.264 degrees elevation, one soft key from the upper left. Every clay is
+// flat-shaded from three tones (top, lit left face, shaded right face) blended by the surface normal, so big
+// faces stay flat and clean like the R09/R10 renders, rounded corners shade smoothly, and up-facing bevels
+// catch a thin rim. The light theme adds the R10 line art: a 1 px silhouette (inverted hull) and edge lines.
+// Renders on demand: a frame is drawn only when something changed.
+// Without WebGL the same projection draws flat-shaded faces into an SVG (createTowers(..., { webgl: false })).
+import * as THREE from './vendor/three.module.min.js';
+
+export function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return true;
+  } catch (e) { return false; }
+}
+
+// ------------------------------------------------------------------ palettes (dark = R09 slate clay, light = R10 white clay + line art)
+const PALETTES = {
+  dark: {
+    slab: { top: '#334043', left: '#283234', right: '#1d2526' },
+    tower: { top: '#d3dfe1', left: '#a9bbbe', right: '#768a8e' },
+    cap: { top: '#4cc3b8', left: '#219890', right: '#16706a' },
+    rim: '#eef6f7', rimK: 0.42, edge: '#cfe0e2', edgeA: 0.2, slabEdgeA: 0.1, hull: null, lineA: 0,
+    ghostDown: '#ff7a68', ghostUp: '#3fcf8e', ghostFill: 0.13, ghostEdge: 0.9, water: '#e8f0f1', waterLine: 0.75,
+    contact: 0.7, cast: 0.3, ground: 0.7, ao: 0.32, sideK: 0.1, gradK: 0.06,
+  },
+  light: {
+    slab: { top: '#e9eeee', left: '#d9e1e1', right: '#c3cece' },
+    tower: { top: '#ffffff', left: '#eef2f2', right: '#d2dada' },
+    cap: { top: '#5fb3aa', left: '#3a938b', right: '#2b736d' },
+    rim: '#ffffff', rimK: 0.3, edge: '#8ea3a3', edgeA: 0.85, slabEdgeA: 0.7, hull: '#93a8a8', lineA: 0.75,
+    ghostDown: '#c4402f', ghostUp: '#12824c', ghostFill: 0.1, ghostEdge: 1, water: '#1f5a5e', waterLine: 0.75,
+    contact: 0.34, cast: 0.16, ground: 0.3, ao: 0.16, sideK: 0.06, gradK: 0.045,
+  },
+};
+
+// ------------------------------------------------------------------ fixed geometry (world units)
+const DEG = Math.PI / 180;
+const BASE_YAW = 48;
+const ELEV = 35.264;
+const RIGHT = new THREE.Vector3(Math.cos(BASE_YAW * DEG), 0, -Math.sin(BASE_YAW * DEG)); // screen-horizontal at rest
+const FWD = new THREE.Vector3(Math.sin(BASE_YAW * DEG), 0, Math.cos(BASE_YAW * DEG));    // toward the viewer, on the ground
+const TW = 0.9;          // tower footprint
+const TR = 0.12;         // tower corner radius
+const CAP_H = 0.2;       // cap slab height
+const CAP_BV = 0.06;     // cap bevel
+const SLAB_T = 0.3;      // plinth thickness
+const SLAB_BV = 0.07;    // plinth bevel
+const H_MIN = 0.3;       // tower height at the bottom of the money domain
+const H_SPAN = 3.4;      // tower height across the money domain
+const FRONT = (TW / 2) * (Math.sin(BASE_YAW * DEG) + Math.cos(BASE_YAW * DEG)); // a tower's front corner, along FWD
+const LAYOUTS = {
+  wide: { d: 1.9, slab: 4.5, r: 0.45, span: H_SPAN },
+  stacked: { d: 1.15, slab: 3.25, r: 0.36, span: H_SPAN * 1.02 }, // phones: shorter towers, so the scene fits under the answer
+};
+
+function camDir(yawDeg, elevDeg = ELEV) {
+  const y = yawDeg * DEG, e = elevDeg * DEG;
+  return new THREE.Vector3(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e));
+}
+
+// ------------------------------------------------------------------ geometry helpers
+function rrShape(w, d, r) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -d / 2;
+  r = Math.min(r, w / 2, d / 2);
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+/** The outline of a rounded rectangle on the ground plane at height y (a closed loop of points). */
+function rrLoop(w, d, r, y, seg = 8) {
+  return rrShape(w, d, r).getPoints(seg).map((q) => new THREE.Vector3(q.x, y, -q.y));
+}
+
+/** Area-weighted smooth normals within an angle, so bevels shade round while big faces stay flat. */
+function smoothNormals(geo, angleDeg = 50) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const pos = g.attributes.position;
+  const n = pos.count;
+  const fn = new Float32Array(n * 3);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), cb = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    cb.subVectors(c, b); ab.subVectors(a, b); cb.cross(ab);
+    for (let k = 0; k < 3; k++) { fn[(i + k) * 3] = cb.x; fn[(i + k) * 3 + 1] = cb.y; fn[(i + k) * 3 + 2] = cb.z; }
+  }
+  const groups = new Map();
+  const key = (i) => `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+  for (let i = 0; i < n; i++) { const k = key(i); (groups.get(k) || groups.set(k, []).get(k)).push(i); }
+  const cos = Math.cos(angleDeg * DEG);
+  const out = new Float32Array(n * 3);
+  const unit = (i) => { const x = fn[i * 3], y = fn[i * 3 + 1], z = fn[i * 3 + 2]; const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  for (const list of groups.values()) {
+    for (const i of list) {
+      const ui = unit(i);
+      let sx = 0, sy = 0, sz = 0;
+      for (const j of list) {
+        const uj = unit(j);
+        if (ui[0] * uj[0] + ui[1] * uj[1] + ui[2] * uj[2] >= cos) { sx += fn[j * 3]; sy += fn[j * 3 + 1]; sz += fn[j * 3 + 2]; }
+      }
+      const l = Math.hypot(sx, sy, sz);
+      if (l > 1e-12) { out[i * 3] = sx / l; out[i * 3 + 1] = sy / l; out[i * 3 + 2] = sz / l; } else { out[i * 3 + 1] = 1; }
+    }
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
+/** Rounded, bevelled block with its base at y = 0 (footprint w x d, height h). */
+function block(w, d, h, r, bevel, curveSegments = 10) {
+  const bv = Math.min(bevel, h / 2 - 1e-3);
+  const geo = new THREE.ExtrudeGeometry(rrShape(w - 2 * bv, d - 2 * bv, Math.max(0.002, r - bv)), {
+    depth: Math.max(1e-3, h - 2 * bv), bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv,
+    bevelSegments: 5, curveSegments,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, bv, 0);
+  const g = smoothNormals(geo);
+  g.computeBoundingBox();
+  return g;
+}
+
+/** Soft rounded-rect shadow as an alpha map (no canvas filters, so it is identical everywhere). */
+function blurTexture(wFrac, dFrac, radiusFrac, blurFrac, size = 256) {
+  const data = new Uint8Array(size * size * 4);
+  const hw = (wFrac * size) / 2, hd = (dFrac * size) / 2, r = radiusFrac * size, b = Math.max(1, blurFrac * size);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const px = Math.abs(i + 0.5 - size / 2) - (hw - r), py = Math.abs(j + 0.5 - size / 2) - (hd - r);
+      const dist = Math.hypot(Math.max(px, 0), Math.max(py, 0)) + Math.min(Math.max(px, py), 0) - r;
+      const t = Math.min(1, Math.max(0, 0.5 - dist / (2 * b)));
+      const a = Math.round(255 * t * t * (3 - 2 * t));
+      const o = (j * size + i) * 4;
+      data[o] = data[o + 1] = data[o + 2] = a; data[o + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+function shadowPlane(size, tex, opacity, order = 0) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({
+    color: 0x000000, alphaMap: tex, transparent: true, opacity, depthWrite: false,
+  }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = order;
+  return m;
+}
+
+// ------------------------------------------------------------------ clay material: three tones blended by the normal
+const VS = `
+varying vec3 vN; varying vec3 vW;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const FS = `
+uniform vec3 uTop; uniform vec3 uLeft; uniform vec3 uRight; uniform vec3 uRimCol;
+uniform float uRim, uFloor, uAO, uSideK, uGradK; uniform vec2 uGrad;
+varying vec3 vN; varying vec3 vW;
+vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main() {
+  vec3 n = normalize(vN);
+  vec3 p = max(n, 0.0), q = max(-n, 0.0);
+  // top, lit left (+z) and shaded right (+x) faces; the hidden sides borrow the shade
+  vec3 c = uTop * p.y * p.y + uLeft * p.z * p.z + uRight * p.x * p.x + uRight * 0.7 * dot(q, q);
+  float side = 1.0 - abs(n.y);
+  float h = vW.y - uFloor;
+  // contact occlusion at the foot of a wall, and a faint lift toward the top of a tall face
+  c *= mix(1.0, mix(1.0 - uAO, 1.0, smoothstep(0.0, 0.7, h)), side);
+  c *= 1.0 + uSideK * side * (smoothstep(0.0, 3.2, h) - 0.5);
+  // a top face falls off gently from the lit back-left corner to the front-right
+  if (n.y > 0.9) c *= 1.0 + uGradK * dot(vW.xz, uGrad);
+  // rounded edges that face up catch the key light: the thin bright rim of the R09 badge
+  float m = max(abs(n.x), max(abs(n.y), abs(n.z)));
+  float bev = smoothstep(0.03, 0.2, 1.0 - m) * smoothstep(0.12, 0.45, n.y);
+  c += uRimCol * bev * uRim;
+  gl_FragColor = vec4(enc(c), 1.0);
+}`;
+const LIGHT_XZ = new THREE.Vector2(-(RIGHT.x + FWD.x), -(RIGHT.z + FWD.z)).normalize(); // toward the key, on the ground
+function clay(tones, pal, extra = {}) {
+  return new THREE.ShaderMaterial({
+    vertexShader: VS, fragmentShader: FS,
+    uniforms: {
+      uTop: { value: new THREE.Color(tones.top) }, uLeft: { value: new THREE.Color(tones.left) }, uRight: { value: new THREE.Color(tones.right) },
+      uRimCol: { value: new THREE.Color(pal.rim) }, uRim: { value: pal.rimK },
+      uFloor: { value: -10 }, uAO: { value: 0 }, uSideK: { value: 0 }, uGradK: { value: 0 }, uGrad: { value: LIGHT_XZ.clone() },
+      ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
+    },
+  });
+}
+function setTones(mat, tones) {
+  mat.uniforms.uTop.value.set(tones.top); mat.uniforms.uLeft.value.set(tones.left); mat.uniforms.uRight.value.set(tones.right);
+}
+
+// ------------------------------------------------------------------ shared core: camera, layout, domain, anchors
+class Core {
+  constructor(container) {
+    this.container = container;
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    this.size = { w: 1, h: 1 };
+    this.pad = { t: 0, r: 0, b: 0, l: 0 };
+    this.theme = 'dark';
+    this.mode = null;
+    this.vals = { f: 1, h: 1 };
+    this.frac = 1;
+    this.dom = { lo: 0, hi: 1, start: 1, step: 1, max: 1 };
+    this.k = 1;
+    this.yaw = 0;
+    this.pitch = 0;
+    this.startOn = false;
+    this.leader = null;
+    this.dirty = true;
+    this.setView(0, 0);
+  }
+  get L() { return LAYOUTS[this.mode || 'wide']; }
+  setView(yaw, pitch = 0) {
+    this.yaw = yaw; this.pitch = pitch;
+    this.camera.position.copy(camDir(BASE_YAW + yaw, ELEV + pitch)).multiplyScalar(30);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateMatrixWorld();
+    this.dirty = true;
+  }
+  towerPos(id) { return RIGHT.clone().multiplyScalar((id === 'fund' ? -1 : 1) * this.L.d); }
+  H(v) { return SLAB_T + H_MIN + (v - this.dom.lo) * this.k; }
+  project(v) {
+    const p = v.clone().project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h };
+  }
+  setMode(mode) {
+    if (mode === this.mode) return false;
+    this.mode = mode;
+    if (this.dom) this.setDomain(this.dom);
+    return true;
+  }
+  setDomain(dom) {
+    this.dom = dom;
+    this.k = this.L.span / Math.max(1e-9, dom.hi - dom.lo);
+    this.dirty = true;
+  }
+  /** Frame the plinth and the tallest tower of the series inside the box, with pixel padding (at rest). */
+  fit() {
+    const ky = this.yaw, kp = this.pitch;
+    if (ky || kp) this.setView(0, 0);
+    const S = this.L.slab / 2, top = this.H(this.dom.max);
+    const pts = [];
+    for (const y of [0, SLAB_T]) for (const x of [-S, S]) for (const z of [-S, S]) pts.push(new THREE.Vector3(x, y, z));
+    for (const id of ['fund', 'hold']) {
+      const t = this.towerPos(id);
+      for (const x of [-TW / 2, TW / 2]) for (const z of [-TW / 2, TW / 2]) pts.push(new THREE.Vector3(t.x + x, top, t.z + z));
+    }
+    const inv = this.camera.matrixWorldInverse;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { p.applyMatrix4(inv); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const { w, h } = this.size, pad = this.pad;
+    const aw = Math.max(40, w - pad.l - pad.r), ah = Math.max(40, h - pad.t - pad.b);
+    const u = Math.max((x1 - x0) / aw, (y1 - y0) / ah);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const cam = this.camera;
+    // centred horizontally; vertically the scene sits on the bottom padding, so spare room stays above the towers
+    cam.left = cx - (pad.l + aw / 2) * u; cam.right = cam.left + w * u;
+    cam.bottom = y0 - pad.b * u; cam.top = cam.bottom + h * u;
+    cam.updateProjectionMatrix();
+    this.upp = u;
+    if (ky || kp) this.setView(ky, kp);
+    this.applyLines && this.applyLines();
+    this.dirty = true;
+  }
+  computeLeader(f, h) {
+    const diffPct = ((f - h) / (this.dom.start || 1)) * 100;
+    return Math.abs(diffPct) < 0.005 ? null : f > h ? 'fund' : 'hold';
+  }
+  /** Screen points for the HTML overlay, for the current values and view. */
+  anchors() {
+    const P = (x, y, z) => this.project(new THREE.Vector3(x, y, z));
+    const tf = this.towerPos('fund'), th = this.towerPos('hold');
+    const hf = this.H(this.vals.f), hh = this.H(this.vals.h);
+    const a = TW / 2;
+    const S = this.L.slab / 2;
+    // a name plate lies on the plinth top just in front of each tower's base
+    const plate = (t) => { const p = t.clone().addScaledVector(FWD, FRONT + 0.2); return P(p.x, SLAB_T, p.z); };
+    const ra = TW / 2 + 0.02;
+    const leader = this.leader;
+    const topF = P(tf.x, hf, tf.z), topH = P(th.x, hh, th.z);
+    return {
+      leader, topF, topH,
+      // the inner top corners (facing each other), where the bracket's extension lines start
+      cornerF: P(tf.x + a, hf, tf.z - a), cornerH: P(th.x - a, hh, th.z + a),
+      baseF: P(tf.x, SLAB_T, tf.z), baseH: P(th.x, SLAB_T, th.z),
+      plateF: plate(tf), plateH: plate(th),
+      slabLeft: P(-S, 0, S), slabRight: P(S, 0, -S), slabFront: P(S, 0, S), slabBack: P(-S, SLAB_T, -S),
+      water: P(tf.x - ra, this.H(this.dom.start), tf.z + ra),
+      waterR: P(th.x + ra, this.H(this.dom.start), th.z - ra),
+      trophy: leader === 'fund' ? topF : leader === 'hold' ? topH : null,
+      upp: this.upp,
+    };
+  }
+}
+
+// ------------------------------------------------------------------ WebGL renderer
+class GLTowers extends Core {
+  constructor(container) {
+    super(container);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0x000000, 0);
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.dpr);
+    this.canvas = this.renderer.domElement;
+    this.canvas.setAttribute('aria-hidden', 'true');
+    container.prepend(this.canvas);
+    this.scene = new THREE.Scene();
+    this.root = null;
+    this.hulls = [];
+  }
+  /** R10 line art: an inverted hull a pixel wider than the mesh, drawn on its back faces in the line colour. */
+  addHull(mesh, axes) {
+    const pal = this.pal;
+    if (!pal.hull) return;
+    const h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: pal.hull, side: THREE.BackSide }));
+    mesh.add(h);
+    this.hulls.push({ mesh, h, axes });
+  }
+  applyLines() {
+    const off = (this.upp || 0.01) * 1.15;
+    for (const { mesh, h, axes } of this.hulls) {
+      const bb = mesh.geometry.boundingBox, c = new THREE.Vector3(), s = new THREE.Vector3();
+      bb.getCenter(c); bb.getSize(s);
+      const k = (i, size, scale) => (axes.includes(i) ? 1 + (2 * off) / Math.max(1e-6, size * scale) : 1);
+      h.scale.set(k('x', s.x, mesh.scale.x), k('y', s.y, mesh.scale.y), k('z', s.z, mesh.scale.z));
+      h.position.set(c.x * (1 - h.scale.x), c.y * (1 - h.scale.y), c.z * (1 - h.scale.z));
+    }
+    this.dirty = true;
+  }
+  line(points, color, opacity, loop = true) {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
+    return loop ? new THREE.LineLoop(geo, mat) : new THREE.LineSegments(geo, mat);
+  }
+  build() {
+    const pal = PALETTES[this.theme];
+    this.pal = pal;
+    if (this.root) {
+      this.scene.remove(this.root);
+      const seen = new Set();
+      this.root.traverse((o) => {
+        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+        if (o.material) { if (o.material.alphaMap) o.material.alphaMap.dispose(); o.material.dispose(); }
+      });
+    }
+    this.hulls = [];
+    const root = (this.root = new THREE.Group());
+    this.scene.add(root);
+    const L = this.L, S = L.slab;
+
+    // the plinth: a crisp bevelled slab with a faint top ramp, a lit top edge and a tight ground shadow
+    const slab = new THREE.Mesh(block(S, S, SLAB_T, L.r, SLAB_BV, 16), clay(pal.slab, pal, { uGradK: pal.gradK / (S / 2) }));
+    root.add(slab);
+    this.addHull(slab, 'xyz');
+    const gs = shadowPlane(S * 1.5, blurTexture(0.7, 0.7, 0.08, 0.035), pal.ground, -1);
+    gs.position.set(0.12 * RIGHT.x + 0.12 * FWD.x, -0.002, 0.12 * RIGHT.z + 0.12 * FWD.z);
+    root.add(gs);
+    const rimLoop = this.line(rrLoop(S - 2 * SLAB_BV, S - 2 * SLAB_BV, Math.max(0.01, L.r - SLAB_BV), SLAB_T + 0.002, 10), pal.edge, pal.slabEdgeA);
+    rimLoop.renderOrder = 2;
+    root.add(rimLoop);
+    if (pal.lineA) {
+      // the plinth's front corner, where its two visible sides meet
+      const cx = S / 2 - L.r * (1 - Math.SQRT1_2);
+      root.add(this.line([new THREE.Vector3(cx, SLAB_BV, cx), new THREE.Vector3(cx, SLAB_T - SLAB_BV, cx)], pal.edge, pal.lineA, false));
+    }
+
+    // the two towers
+    this.towers = {};
+    for (const id of ['fund', 'hold']) {
+      const p = this.towerPos(id);
+      const g = new THREE.Group();
+      g.position.set(p.x, SLAB_T, p.z);
+      // contact shadow hugging the base, and a soft cast shadow falling right, away from the key
+      const contact = shadowPlane(TW * 1.7, blurTexture(0.6, 0.6, 0.1, 0.045), pal.contact, 1);
+      contact.position.y = 0.003;
+      const cast = shadowPlane(TW * 3, blurTexture(0.42, 0.42, 0.12, 0.1), pal.cast, 1);
+      cast.position.set(RIGHT.x * 0.5 - FWD.x * 0.12, 0.002, RIGHT.z * 0.5 - FWD.z * 0.12);
+      const bodyMat = clay(pal.tower, pal, { uFloor: SLAB_T, uAO: pal.ao, uSideK: pal.sideK });
+      const body = new THREE.Mesh(block(TW, TW, 1, TR, 0, 12), bodyMat);
+      const capMat = clay(pal.tower, pal);
+      const cap = new THREE.Mesh(block(TW, TW, CAP_H, TR, CAP_BV, 12), capMat);
+      // the cap's top edge: a thin light line (dark) or the R10 outline (light)
+      const capLine = this.line(rrLoop(TW - 2 * CAP_BV, TW - 2 * CAP_BV, Math.max(0.01, TR - CAP_BV), CAP_H + 0.002, 6), pal.edge, pal.edgeA);
+      cap.add(capLine);
+      const ghostMat = new THREE.MeshBasicMaterial({ color: pal.ghostDown, transparent: true, opacity: pal.ghostFill, depthWrite: false });
+      const ghost = new THREE.Mesh(block(TW * 0.98, TW * 0.98, 1, TR, 0, 12), ghostMat);
+      const ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(ghost.geometry, 25), new THREE.LineBasicMaterial({ color: pal.ghostDown, transparent: true, opacity: pal.ghostEdge, depthWrite: false }));
+      ghost.add(ghostEdges);
+      ghost.renderOrder = 8;
+      g.add(cast, contact, body, cap, ghost);
+      this.addHull(body, 'xz');
+      this.addHull(cap, 'xyz');
+      if (pal.lineA) {
+        // R10 line art: the base outline and the front vertical edge
+        body.add(this.line(rrLoop(TW, TW, TR, 0.004, 6), pal.edge, pal.lineA));
+        const cx = TW / 2 - TR * (1 - Math.SQRT1_2);
+        body.add(this.line([new THREE.Vector3(cx, 0, cx), new THREE.Vector3(cx, 1, cx)], pal.edge, pal.lineA * 0.8, false));
+      }
+      // the start level: one thin tick on the two faces turned to the viewer, shown while scrubbing
+      const loop = rrLoop(TW + 0.025, TW + 0.025, TR + 0.012, 0, 12);
+      const view = camDir(BASE_YAW).setY(0).normalize();
+      const front = (q) => q.dot(view) > -0.06;
+      let i0 = loop.findIndex((q, i) => front(q) && !front(loop[(i - 1 + loop.length) % loop.length]));
+      if (i0 < 0) i0 = 0;
+      const arc = [];
+      for (let k = 0; k < loop.length && front(loop[(i0 + k) % loop.length]); k++) arc.push(loop[(i0 + k) % loop.length]);
+      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc),
+        new THREE.LineBasicMaterial({ color: pal.water, transparent: true, opacity: pal.waterLine }));
+      ring.renderOrder = 9;
+      g.add(ring);
+      root.add(g);
+      this.towers[id] = { g, body, cap, capMat, bodyMat, ghost, ghostMat, ghostEdges, ring, capLine };
+    }
+    this.built = this.mode + '|' + this.theme;
+    this.applyDomain();
+    this.apply();
+    this.applyLines();
+  }
+  applyDomain() {
+    if (!this.towers) return;
+    for (const t of Object.values(this.towers)) t.ring.position.y = this.H(this.dom.start) - SLAB_T;
+    this.dirty = true;
+  }
+  apply() {
+    if (!this.towers) return;
+    const pal = this.pal, { f, h } = this.vals;
+    const tops = { fund: this.H(f), hold: this.H(h) };
+    const leader = (this.leader = this.computeLeader(f, h));
+    const behind = f < h;
+    for (const [id, t] of Object.entries(this.towers)) {
+      const top = tops[id] - SLAB_T;
+      t.body.scale.y = Math.max(0.05, top - CAP_H + 0.02);
+      t.cap.position.y = top - CAP_H;
+      setTones(t.capMat, leader === id ? pal.cap : pal.tower);
+      t.capLine.material.opacity = leader === id && !pal.lineA ? pal.edgeA * 0.6 : pal.edgeA;
+      const other = tops[id === 'fund' ? 'hold' : 'fund'];
+      const short = other - tops[id];
+      const show = leader && leader !== id && short > 0.02;
+      t.ghost.visible = !!show;
+      if (show) {
+        t.ghost.position.y = top + 0.01;
+        t.ghost.scale.y = short - 0.01;
+        const col = behind ? pal.ghostDown : pal.ghostUp;
+        t.ghostMat.color.set(col); t.ghostEdges.material.color.set(col);
+      }
+      t.ring.visible = this.startOn;
+    }
+    if (this.hulls.length) this.applyLines();
+    this.dirty = true;
+  }
+  resize(w, h) {
+    this.size = { w, h };
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (dpr !== this.dpr) { this.dpr = dpr; this.renderer.setPixelRatio(dpr); }
+    this.renderer.setSize(w, h, false);
+    this.dirty = true;
+  }
+  render() {
+    if (!this.dirty || !this.root) return;
+    this.renderer.render(this.scene, this.camera);
+    this.dirty = false;
+  }
+  dispose() { this.renderer.dispose(); this.canvas.remove(); }
+}
+
+// ------------------------------------------------------------------ SVG renderer (no WebGL): the same projection, flat faces
+const SVGNS = 'http://www.w3.org/2000/svg';
+class SVGTowers extends Core {
+  constructor(container) {
+    super(container);
+    this.svg = document.createElementNS(SVGNS, 'svg');
+    this.svg.setAttribute('class', 'fallback');
+    this.svg.setAttribute('aria-hidden', 'true');
+    container.prepend(this.svg);
+  }
+  build() { this.pal = PALETTES[this.theme]; this.towers = true; this.built = this.mode + '|' + this.theme; this.apply(); }
+  applyDomain() { this.dirty = true; }
+  apply() { this.leader = this.computeLeader(this.vals.f, this.vals.h); this.dirty = true; }
+  resize(w, h) { this.size = { w, h }; this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); this.dirty = true; }
+  render() {
+    if (!this.dirty || !this.pal) return;
+    this.dirty = false;
+    const pal = this.pal;
+    const P = (v) => { const p = this.project(v); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; };
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const stroke = pal.hull ? ` stroke="${pal.hull}" stroke-width="1" stroke-linejoin="round"` : '';
+    const quad = (a, b, c, d, fill, extra = stroke) => `<polygon points="${P(a)} ${P(b)} ${P(c)} ${P(d)}" fill="${fill}"${extra}/>`;
+    const S = this.L.slab / 2;
+    let out = '';
+    // plinth: the two visible sides, then the top
+    out += quad(V(-S, 0, S), V(S, 0, S), V(S, SLAB_T, S), V(-S, SLAB_T, S), pal.slab.left);
+    out += quad(V(S, 0, S), V(S, 0, -S), V(S, SLAB_T, -S), V(S, SLAB_T, S), pal.slab.right);
+    out += quad(V(-S, SLAB_T, S), V(S, SLAB_T, S), V(S, SLAB_T, -S), V(-S, SLAB_T, -S), pal.slab.top);
+    // towers (+ the trailing tower's ghost)
+    const { f, h } = this.vals;
+    const tops = { fund: this.H(f), hold: this.H(h) };
+    const a = TW / 2;
+    for (const id of ['fund', 'hold']) {
+      const t = this.towerPos(id), x = t.x, z = t.z, top = tops[id];
+      const capCol = this.leader === id ? pal.cap : pal.tower;
+      out += quad(V(x - a, SLAB_T, z + a), V(x + a, SLAB_T, z + a), V(x + a, top, z + a), V(x - a, top, z + a), pal.tower.left);
+      out += quad(V(x + a, SLAB_T, z + a), V(x + a, SLAB_T, z - a), V(x + a, top, z - a), V(x + a, top, z + a), pal.tower.right);
+      const cb = top - CAP_H;
+      out += quad(V(x - a, cb, z + a), V(x + a, cb, z + a), V(x + a, top, z + a), V(x - a, top, z + a), capCol.left);
+      out += quad(V(x + a, cb, z + a), V(x + a, cb, z - a), V(x + a, top, z - a), V(x + a, top, z + a), capCol.right);
+      out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, top, z - a), V(x - a, top, z - a), capCol.top);
+      const other = tops[id === 'fund' ? 'hold' : 'fund'];
+      if (this.leader && this.leader !== id && other - top > 0.02) {
+        const col = f < h ? pal.ghostDown : pal.ghostUp;
+        const gs = ` fill-opacity="0.12" stroke="${col}" stroke-opacity="0.7"`;
+        out += quad(V(x - a, top, z + a), V(x + a, top, z + a), V(x + a, other, z + a), V(x - a, other, z + a), col, gs);
+        out += quad(V(x + a, top, z + a), V(x + a, top, z - a), V(x + a, other, z - a), V(x + a, other, z + a), col, gs);
+        out += quad(V(x - a, other, z + a), V(x + a, other, z + a), V(x + a, other, z - a), V(x - a, other, z - a), col, gs);
+      }
+    }
+    this.svg.innerHTML = out;
+  }
+  dispose() { this.svg.remove(); }
+}
+
+/**
+ * Create the towers in `container`. API: setTheme(name), layout(mode, pad, w, h), setDomain({lo, hi, start, step, max}),
+ * setValues(fund, hold, frac), setStart(on), setView(yawDeg, pitchDeg), anchors(), render(), dispose().
+ */
+export function createTowers(container, options) {
+  const opts = Object.assign({ webgl: true, theme: 'dark' }, options);
+  const T = opts.webgl ? new GLTowers(container) : new SVGTowers(container);
+  T.theme = opts.theme;
+  return {
+    get mode() { return T.mode; },
+    get canvas() { return T.canvas || null; },
+    get leader() { return T.leader; },
+    get yaw() { return T.yaw; },
+    get pitch() { return T.pitch; },
+    setTheme(name) { if (name !== T.theme) { T.theme = name; if (T.mode) T.build(); } },
+    layout(mode, pad, w, h) {
+      const changed = T.setMode(mode);
+      T.pad = pad;
+      T.resize(w, h);
+      if (changed || !T.towers || T.built !== T.mode + '|' + T.theme) T.build();
+      T.fit();
+    },
+    setDomain(dom) { T.setDomain(dom); if (T.towers) T.applyDomain(); if (T.mode) T.fit(); },
+    setValues(f, h, frac) {
+      T.vals = { f, h }; T.frac = frac;
+      if (T.towers) T.apply();
+    },
+    setStart(on) { if (T.startOn !== !!on) { T.startOn = !!on; if (T.towers) T.apply(); } },
+    setView(yaw, pitch) { T.setView(yaw, pitch || 0); if (T.applyLines && T.hulls && T.hulls.length) T.applyLines(); },
+    setYaw(deg) { T.setView(deg, T.pitch); },
+    anchors() { return T.mode && T.towers ? T.anchors() : null; },
+    render() { T.render(); },
+    dispose() { T.dispose(); },
+  };
+}

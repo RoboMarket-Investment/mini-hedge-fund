@@ -1,0 +1,33 @@
+{
+ "meta": {
+  "symbol": "XAU/USD",
+  "interval": "15min",
+  "currency_base": "Gold Spot",
+  "currency_quote": "US Dollar",
+  "type": "Physical Currency"
+ },
+ "values": [
+  {
+   "datetime": "2026-12-18 21:45:00",
+   "open": "3657.10",
+   "high": "3659.20",
+   "low": "3655.00",
+   "close": "3658.00"
+  },
+  {
+   "datetime": "2026-12-18 21:30:00",
+   "open": "3654.00",
+   "high": "3657.50",
+   "low": "3653.10",
+   "close": "3657.10"
+  },
+  {
+   "datetime": "2026-12-18 21:15:00",
+   "open": "3652.40",
+   "high": "3655.00",
+   "low": "3651.90",
+   "close": "3654.00"
+  }
+ ],
+ "status": "ok"
+}

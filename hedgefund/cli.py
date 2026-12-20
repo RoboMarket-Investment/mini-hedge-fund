@@ -1,0 +1,299 @@
+"""Command-line entry point: banner, terminal tick lines, ``--once`` and the live dashboard loop.
+
+``python fund.py`` and the installed ``mini-hedge-fund`` command both call :func:`main`.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import queue
+import signal
+import sys
+import threading
+import webbrowser
+from datetime import datetime, timezone
+
+from . import __version__
+from .config import Config, parse_args
+from .engine import Engine
+from .market import DemoFeed, MarketFeed
+from .store import FundLock, FundLockedError, Store, StoreError
+
+PORT_ATTEMPTS = 11  # the requested port plus the next 10
+GREEN, RED, DIM, RESET = "\033[32m", "\033[31m", "\033[2m", "\033[0m"
+
+
+# ----- terminal formatting -----
+
+def use_color() -> bool:
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def paint(text: str, code: str, color: bool) -> str:
+    return f"{code}{text}{RESET}" if color else text
+
+
+def signed(value, color: bool, suffix: str = "%") -> str:
+    """'+2.31%' in green or '-0.60%' in red; 'n/a' for None."""
+    if value is None:
+        return "n/a"
+    text = f"{value:+.2f}{suffix}"
+    return paint(text, GREEN if value >= 0 else RED, color)
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def short_price(price) -> str:
+    """47,215 / 1,562 / 57.9 / 0.4321, as in the terminal tick line."""
+    if price is None:
+        return "n/a"
+    if price >= 1000:
+        return f"{price:,.0f}"
+    if price >= 10:
+        return f"{price:.1f}"
+    if price >= 1:
+        return f"{price:.2f}"
+    return f"{price:.4f}"
+
+
+def local_clock(iso_time) -> str:
+    if not iso_time:
+        return "--:--:--"
+    moment = datetime.strptime(iso_time, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return moment.astimezone().strftime("%H:%M:%S")
+
+
+def tick_line(state: dict, new_trades: list, color: bool) -> str:
+    """12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215 ... | 1 trade: trend BUY 0.021 BTC @ 47,215"""
+    account, status = state["account"], state["status"]
+    parts = [local_clock(status["last_update"]),
+             f"equity ${account['equity']:,.2f} ({signed(account['return_pct'], color)})"]
+    parts += [f"{market['symbol']} {short_price(market['price'])}" for market in state["markets"]]
+    line = "  ".join(parts)
+    if state.get("mode") == "demo":
+        line = "DEMO " + line
+    if status["state"] in ("degraded", "error"):
+        line += "  " + paint(f"[{status['state']}: {status['message']}]", RED, color)
+    if new_trades:
+        fills = "; ".join(f"{t['strategy']} {t['side'].upper()} {t['qty']:.4g} {t['symbol']} @ {short_price(t['price'])}"
+                          for t in new_trades)
+        line += f"  | {plural(len(new_trades), 'trade')}: {fills}"
+    return line
+
+
+def reference_text(reference: dict) -> str:
+    """'[XAU/USD spot 3,657.80, basis +0.10%, market closed]' or the outage."""
+    if reference.get("error"):
+        return f"[{reference['label']} unavailable: {reference['error']}]"
+    closed = ", market closed" if reference["stale"] else ""
+    basis = "n/a" if reference["basis_pct"] is None else f"{reference['basis_pct']:+.2f}%"
+    return f"[{reference['label']} {reference['price']:,.2f}, basis {basis}{closed}]"
+
+
+def summary(state: dict, color: bool) -> str:
+    account, status, replay = state["account"], state["status"], state["backtest"]
+    lines = [
+        "",
+        "Summary" + (" (DEMO data)" if state["mode"] == "demo" else ""),
+        f"  Status       {status['state']}: {status['message']}",
+        f"  Fund equity  ${account['equity']:,.2f} ({signed(account['return_pct'], color)})"
+        f"   buy & hold {signed(account['benchmark_return_pct'], color)}   fees paid ${account['fees_paid']:,.2f}",
+    ]
+    replay_by_id = {row["id"]: row for row in (replay or {}).get("strategies", [])}
+    for strategy in state["strategies"]:
+        line = f"  {strategy['name']:<17} live {signed(strategy['return_pct'], color)}, {plural(strategy['trades'], 'trade')}"
+        row = replay_by_id.get(strategy["id"])
+        if row:
+            win = "n/a" if row["win_rate"] is None else f"{row['win_rate']:.0f}%"
+            line += f"  | replay {signed(row['return_pct'], color)}, {plural(row['trades'], 'trade')}, win rate {win}"
+        lines.append(line)
+    lines.append(f"  Replay       {replay['verdict'] if replay else 'not available yet (waiting for candles)'}")
+    for market in state["markets"]:
+        text = (f"  {market['symbol']:<5} {short_price(market['price']):>9}  "
+                f"24h {signed(market['change_24h_pct'], color)}  via {market['source']}")
+        if market.get("error"):
+            text += f"  ({market['error']})"
+        if market.get("reference"):
+            text += "  " + reference_text(market["reference"])
+        lines.append(text)
+    lines.append("Paper money only. Not financial advice.")
+    return "\n".join(lines)
+
+
+def banner(config: Config, engine: Engine, url=None) -> str:
+    mode = "DEMO (synthetic prices, no network)" if config.demo else "LIVE prices, paper money"
+    lines = [f"Mini Hedge Fund {__version__}  (PAPER MONEY)",
+             f"  Mode:      {mode}",
+             f"  Markets:   {', '.join(engine.symbols)}",
+             f"  Data dir:  {config.data_dir.resolve()}",
+             f"  Fund:      {engine.startup_message()}"]
+    if url:
+        lines.append(f"  Dashboard: {url}")
+    return "\n".join(lines)
+
+
+def saved_line(config: Config, engine: Engine) -> str:
+    """The closing line: where the fund is saved, or a warning that the last save failed."""
+    if engine.save_error:
+        return (f"WARNING: the fund could not be saved ({engine.save_error}). "
+                f"Changes since the last good save in {config.db_path.resolve()} are lost.")
+    return f"Fund saved in {config.db_path.resolve()}. Run again to carry on."
+
+
+def new_trades_since(state: dict, last_id: int) -> tuple[list, int]:
+    """Trades newer than ``last_id``, oldest first, plus the new high-water id."""
+    ids = [trade["id"] for trade in state["trades"]]
+    if ids and max(ids) < last_id:  # the fund was reset: ids start again
+        last_id = 0
+    fresh = [trade for trade in reversed(state["trades"]) if trade["id"] > last_id]
+    return fresh, max(ids + [last_id])
+
+
+# ----- startup -----
+
+def confirm_reset(config: Config) -> bool:
+    """Delete the saved fund, asking first on a terminal unless --yes."""
+    if not config.db_path.exists():
+        return True
+    if sys.stdin.isatty() and not config.yes:
+        try:
+            answer = input(f"Wipe the saved fund in {config.data_dir.resolve()}? This cannot be undone. [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Reset cancelled; nothing was deleted.")
+            return False
+    try:
+        Store.delete_files(config.db_path)
+    except OSError as exc:
+        print(f"Could not delete the saved fund: {exc}", file=sys.stderr)
+        return False
+    print("Saved fund deleted; starting a new one.")
+    return True
+
+
+def is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def open_server(engine: Engine, host: str, port: int):
+    """Bind the dashboard on ``port`` or one of the next 10 ports."""
+    from .server import serve  # imported lazily: --once never needs it
+
+    last_error = None
+    for candidate in range(port, port + PORT_ATTEMPTS) if port else [0]:
+        try:
+            return serve(engine, host, candidate)
+        except OSError as exc:
+            last_error = exc
+    raise OSError(f"no free port between {port} and {port + PORT_ATTEMPTS - 1}: {last_error}")
+
+
+def dashboard_url(host: str, port: int) -> str:
+    shown = "127.0.0.1" if host in ("", "0.0.0.0") else ("[::1]" if host == "::" else host)
+    if ":" in shown and not shown.startswith("["):
+        shown = f"[{shown}]"
+    return f"http://{shown}:{port}"
+
+
+def stop_on_terminate() -> None:
+    """Treat SIGTERM (and Ctrl+Break on Windows) like Ctrl+C, so every stop saves and summarizes."""
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    for name in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), interrupt)
+
+
+def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
+    stop_on_terminate()
+    try:
+        server = open_server(engine, config.host, config.port)
+    except OSError as exc:
+        print(f"Could not start the dashboard: {exc}", file=sys.stderr)
+        return 1
+    url = dashboard_url(config.host, server.server_address[1])
+    lock.note(url)
+    if server.server_address[1] != config.port and config.port:
+        print(f"Port {config.port} is busy; using {server.server_address[1]} instead.")
+    print(banner(config, engine, url))
+    if not is_loopback(config.host):
+        print("  WARNING:   the dashboard and its Reset button are open to your network, with no password.")
+    print("Press Ctrl+C to stop. The fund is saved after every poll.\n")
+    color = use_color()
+    threading.Thread(target=server.serve_forever, name="mini-hedge-fund-http", daemon=True).start()
+    updates = engine.subscribe()
+    last_trade_id = max([t["id"] for t in engine.snapshot()["trades"]] + [0])
+    engine.start()
+    if config.open_browser:
+        webbrowser.open(url)
+    try:
+        while True:
+            try:
+                state = updates.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            trades, last_trade_id = new_trades_since(state, last_trade_id)
+            print(tick_line(state, trades, color), flush=True)
+    except KeyboardInterrupt:
+        print("\nStopping...")
+    finally:
+        engine.unsubscribe(updates)
+        engine.stop()
+        server.shutdown()
+        server.server_close()
+    print(summary(engine.snapshot(), color))
+    print(saved_line(config, engine))
+    return 0
+
+
+def run_once(config: Config, engine: Engine) -> int:
+    print(banner(config, engine))
+    color = use_color()
+    last_trade_id = max([t["id"] for t in engine.snapshot()["trades"]] + [0])
+    state = engine.tick()
+    trades, _ = new_trades_since(state, last_trade_id)
+    print()
+    print(tick_line(state, trades, color))
+    print(summary(state, color))
+    if engine.save_error:
+        print(saved_line(config, engine))
+        return 1
+    return 1 if state["status"]["state"] == "error" else 0
+
+
+def main(argv=None, prog: str = "mini-hedge-fund") -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # never crash on a console that cannot print a character
+        except (AttributeError, ValueError):
+            pass
+    config = parse_args(argv, prog=prog)
+    lock = FundLock(config.data_dir)
+    try:
+        lock.acquire()  # one process per fund, or two would overwrite each other's trades
+    except (FundLockedError, OSError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    try:
+        if config.reset and not confirm_reset(config):
+            return 1
+        try:
+            store = Store(config.db_path)
+            feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
+            engine = Engine(config, feed, store)
+        except (StoreError, OSError) as exc:
+            print(f"Cannot open the saved fund: {exc}", file=sys.stderr)
+            return 1
+        return run_once(config, engine) if config.once else run_live(config, engine, lock)
+    finally:
+        lock.release()

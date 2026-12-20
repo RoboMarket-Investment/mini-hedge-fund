@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mini-hedge-fund"
+version = "1.0.0"
+description = "Paper-trade simple strategies on live crypto and gold prices and see if they beat buy-and-hold."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "RoboMarket Investment" }]
+dependencies = []
+keywords = ["paper trading", "backtest", "trading strategies", "crypto", "gold"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
+
+[project.urls]
+Homepage = "https://github.com/RoboMarket-Investment/mini-hedge-fund"
+
+[project.scripts]
+mini-hedge-fund = "hedgefund.cli:main"
+
+[tool.setuptools]
+packages = ["hedgefund"]
+
+[tool.setuptools.package-data]
+hedgefund = ["static/*", "static/**/*"]

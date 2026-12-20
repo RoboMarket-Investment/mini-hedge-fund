@@ -1,0 +1,132 @@
+"""Runtime configuration: command-line options with environment-variable overrides."""
+
+from __future__ import annotations
+
+import argparse
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import __version__
+
+ALL_SYMBOLS = ("BTC", "ETH", "SOL", "GOLD")
+MIN_INTERVAL = 15
+DEFAULT_PORT = 8765
+DEFAULT_INTERVAL = 60
+DEFAULT_CAPITAL = 10_000.0
+TAKER_FEE = 0.0026
+SLIPPAGE = 0.0005
+DEMO_SEED = 42
+DATA_DIR = "data"
+DEMO_DATA_DIR = "data/demo"  # demo runs never share a fund or candle cache with the live fund
+
+
+@dataclass
+class Config:
+    """Everything the app needs to know at startup. Defaults match the design spec."""
+
+    host: str = "127.0.0.1"
+    port: int = DEFAULT_PORT
+    interval: int = DEFAULT_INTERVAL
+    symbols: list[str] = field(default_factory=lambda: list(ALL_SYMBOLS))
+    capital: float = DEFAULT_CAPITAL
+    reset: bool = False
+    yes: bool = False
+    demo: bool = False
+    open_browser: bool = True
+    data_dir: Path = field(default_factory=lambda: Path("data"))
+    once: bool = False
+    twelve_data_key: str | None = None
+    fee: float = TAKER_FEE
+    slippage: float = SLIPPAGE
+    seed: int = DEMO_SEED
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "fund.db"
+
+
+def parse_symbols(text: str) -> list[str]:
+    """Turn "btc, eth" into ["BTC", "ETH"], keeping order and rejecting unknown symbols."""
+    symbols: list[str] = []
+    for part in text.split(","):
+        symbol = part.strip().upper()
+        if not symbol:
+            continue
+        if symbol not in ALL_SYMBOLS:
+            raise ValueError(f"unknown symbol {symbol!r} (choose from {','.join(ALL_SYMBOLS)})")
+        if symbol not in symbols:
+            symbols.append(symbol)
+    if not symbols:
+        raise ValueError("no symbols given")
+    return symbols
+
+
+def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description="Paper-trade simple strategies on live prices and compare them to buy-and-hold.",
+    )
+    parser.add_argument("--version", action="version", version=f"mini-hedge-fund {__version__}")
+    parser.add_argument("--host", default=None, help="address to listen on (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=None, help="dashboard port (default 8765)")
+    parser.add_argument("--interval", type=int, default=None, help="seconds between polls (min 15, default 60)")
+    parser.add_argument("--symbols", default=None, help="comma-separated markets (default BTC,ETH,SOL,GOLD)")
+    parser.add_argument("--capital", type=float, default=None, help="starting money for a new fund (default 10000)")
+    parser.add_argument("--reset", action="store_true", help="wipe the saved fund and start fresh")
+    parser.add_argument("--yes", action="store_true", help="do not ask for confirmation on --reset")
+    parser.add_argument("--demo", action="store_true", help="synthetic prices, no network, labelled DEMO")
+    parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument("--data-dir", default=None,
+                        help="folder for the saved fund (default ./data, or ./data/demo with --demo)")
+    parser.add_argument("--once", action="store_true", help="one poll, print a summary and exit")
+    return parser
+
+
+def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
+               prog: str | None = None) -> Config:
+    """Build a Config from argv and env. Explicit options beat env vars, which beat defaults."""
+    env = os.environ if env is None else env
+    parser = build_parser(prog)
+    args = parser.parse_args(argv)
+
+    def pick(option, env_name, convert, default):
+        if option is not None:
+            return option
+        raw = env.get(env_name, "").strip()
+        if not raw:
+            return default
+        try:
+            return convert(raw)
+        except ValueError:
+            parser.error(f"invalid {env_name}={raw!r}")
+
+    port = pick(args.port, "MHF_PORT", int, DEFAULT_PORT)
+    interval = pick(args.interval, "MHF_INTERVAL", int, DEFAULT_INTERVAL)
+    data_dir = pick(args.data_dir, "MHF_DATA_DIR", str, DEMO_DATA_DIR if args.demo else DATA_DIR)
+    try:
+        symbols = parse_symbols(pick(args.symbols, "MHF_SYMBOLS", str, ",".join(ALL_SYMBOLS)))
+    except ValueError as exc:
+        parser.error(str(exc))
+    if not 0 <= port <= 65535:
+        parser.error(f"port must be between 0 and 65535, got {port}")
+    if interval < MIN_INTERVAL:
+        parser.error(f"interval must be at least {MIN_INTERVAL} seconds, got {interval}")
+    capital = DEFAULT_CAPITAL if args.capital is None else args.capital
+    if capital <= 0:
+        parser.error("capital must be positive")
+
+    return Config(
+        host=args.host or "127.0.0.1",
+        port=port,
+        interval=interval,
+        symbols=symbols,
+        capital=capital,
+        reset=args.reset,
+        yes=args.yes,
+        demo=args.demo,
+        open_browser=not args.no_browser,
+        data_dir=Path(data_dir).expanduser(),
+        once=args.once,
+        twelve_data_key=env.get("TWELVE_DATA_API_KEY", "").strip() or None,
+    )

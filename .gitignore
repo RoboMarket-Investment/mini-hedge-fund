@@ -1,0 +1,27 @@
+# Saved fund (SQLite) and CI smoke-test data
+data/
+tmpdata*/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+fund.lock
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Packaging
+dist/
+build/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Design work folders (reference screenshots of third-party apps, render logs with local paths)
+cook/
+blender/build/
