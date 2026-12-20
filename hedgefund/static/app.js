@@ -335,6 +335,7 @@ function comparison(fundPct, benchPct) {
   if (Math.abs(gap) < 0.005) return { word: "level with", cls: "flat", gap: 0 };
   return gap > 0 ? { word: "beating", cls: "up", gap: gap } : { word: "trailing", cls: "down", gap: gap };
 }
+const CARD_VERB = { up: "ahead of hold", down: "behind hold", flat: "level with hold" };
 const VERB_WORDS = { up: "ahead of buy & hold", down: "behind buy & hold", flat: "level with buy & hold" };
 function verdictSentence(d, view, fundPct, holdPct) {
   const c = comparison(fundPct, holdPct);
@@ -704,7 +705,7 @@ function buildStrip() {
     let j = i + 1;
     while (j < smp.length - 1 && (sgn(smp[j + 1]) || s) === s) j++;
     const seg = smp.slice(i, j + 1);
-    if (s) fills += '<polygon class="' + (s > 0 ? "up" : "down") + '" points="' + seg.map((p) => pt(p, "f")).join(" ") + " " + seg.slice().reverse().map((p) => pt(p, "h")).join(" ") + '"/>';
+    if (s) { const ptsAttr = seg.map((p) => pt(p, "f")).join(" ") + " " + seg.slice().reverse().map((p) => pt(p, "h")).join(" "); fills += '<polygon class="' + (s > 0 ? "up" : "down") + '" points="' + ptsAttr + '"/><polygon class="hz ' + (s > 0 ? "up" : "down") + '" points="' + ptsAttr + '"/>'; }
     i = j;
   }
   const line = (k, cls) => '<polyline class="' + cls + '" points="' + smp.map((p) => pt(p, k)).join(" ") + '"/>';
@@ -733,7 +734,9 @@ function buildStrip() {
   svg.setAttribute("viewBox", "0 0 1000 " + SVH);
   // the gap shades from faint at buy-and-hold's line to strongest at the fund's line: the fund is what fell behind (or pulled ahead)
   const grad = (id, c, top, bot) => '<linearGradient id="' + id + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:' + c + ';stop-opacity:' + top + '"/><stop offset="1" style="stop-color:' + c + ';stop-opacity:' + bot + '"/></linearGradient>';
-  svg.innerHTML = '<defs>' + grad("sc-gd", "var(--down)", 0.03, 0.24) + grad("sc-gu", "var(--up)", 0.24, 0.03) + '<clipPath id="sc-past"><rect id="sc-past-r" x="0" y="-4" width="1000" height="' + (SVH + 8) + '"/></clipPath>' +
+  // plus a fine hatch over the gap (a deliberate "missing value" texture, crisper than a wash on a dark card)
+  const hatch = (id, c) => '<pattern id="' + id + '" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(35)"><line x1="0" x2="0" y1="0" y2="7" style="stroke:' + c + '" stroke-width="1.3"/></pattern>';
+  svg.innerHTML = '<defs>' + grad("sc-gd", "var(--down)", 0.0, 0.11) + grad("sc-gu", "var(--up)", 0.11, 0.0) + hatch("sc-hd", "var(--down)") + hatch("sc-hu", "var(--up)") + '<clipPath id="sc-past"><rect id="sc-past-r" x="0" y="-4" width="1000" height="' + (SVH + 8) + '"/></clipPath>' +
     '<clipPath id="sc-fut"><rect id="sc-fut-r" x="1000" y="-4" width="0" height="' + (SVH + 8) + '"/></clipPath></defs>' +
     '<g clip-path="url(#sc-past)">' + body + '</g><g class="fut" clip-path="url(#sc-fut)">' + body + "</g>";
   hero.strip = { smp, Y };
@@ -1103,72 +1106,54 @@ function ring(pct) {
   return '<svg viewBox="0 0 18 18" aria-hidden="true"><circle class="tr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6"' + (has ? "" : ' stroke-dasharray="1.5 2.5"') + '/>' +
     '<circle class="pr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" transform="rotate(-90 9 9)"/></svg>';
 }
-function dots(pct, n) {
-  let s = "";
-  const on = isNum(pct) ? Math.round((Math.max(0, Math.min(100, pct)) / 100) * n) : 0;
-  for (let i = 0; i < n; i++) s += '<i class="' + (i < on ? "on" : "") + '"></i>';
-  return '<span class="dots" aria-hidden="true">' + s + "</span>";
-}
-/**
- * This robot's return and buy-and-hold's as two bars on one zero-centred scale. The robot's row is labelled by
- * its swatch (the card is the robot); only Hold carries a word, matching the hero's grey Hold line.
- */
-function compareBars(name, ret, hold, reach) {
-  const end = (v) => (isNum(v) ? 50 + Math.sign(v) * Math.max(1.5, (Math.abs(v) / reach) * 50) : 50);
-  const bar = (label, v, cls) => {
-    const has = isNum(v), dir = has ? direction(v, 2) : "flat";
-    const w = has ? Math.abs(end(v) - 50) : 0;
-    return '<div class="cr ' + cls + '" title="' + esc((cls === "me" ? name : "Buy-and-hold") + ": " + (has ? signedPct(v) : "no result yet") + " over the period") + '">' +
-      '<span class="cl"><i class="sw ' + dir + '" aria-hidden="true"></i>' + esc(label) + "</span>" +
-      '<i class="cbar ' + dir + '"><i style="left:' + (dir === "down" ? 50 - w : 50).toFixed(1) + "%;width:" + w.toFixed(1) + '%"></i></i>' +
-      '<b class="' + dir + '">' + (has ? esc(signedPct(v)) : "\u2013") + "</b></div>";
-  };
-  return '<div class="cmp">' + bar("Robot", ret, "me") + bar("Hold", hold, "hd") + "</div>";
-}
 /** A robot's closed trades in the period, oldest first. */
 function closedTrades(kind, sid) {
   return periodTrades(kind).filter((t) => t.strategy === sid && t.side === "sell" && isNum(t.realized_pnl))
     .slice().sort((a, b) => (toMs(a.time) || 0) - (toMs(b.time) || 0));
 }
-const TB_MAX = 36;
-/** Each closed trade as a bar above (profit) or below (loss) one zero line, newest at the right; the newest carries the knob. */
-function tradeBars(list, reach, t0, t1) {
-  const shown = list.slice(-TB_MAX), n = shown.length;
-  if (!n) return '<div class="tb none"><i class="tb-zero"></i><span class="muted">No closed trades yet</span></div>';
-  const first = toMs(shown[0].time), lastT = toMs(shown[n - 1].time);
-  // no caption: profit above the line, loss below, the axis marked +$ / -$; dates and amounts come on hover
-  const span = (first && lastT ? dateFmt.format(first) + " to " + dateFmt.format(lastT) : "");
-  const slots = Math.max(n, 16);
-  let html = '<i class="tb-zero"></i>';
-  shown.forEach((t, i) => {
-    const v = t.realized_pnl, dir = direction(v, 2);
-    const h = Math.max(7, Math.min(100, Math.sqrt(Math.abs(v) / reach) * 100));
-    const left = ((slots - n + i + 0.5) / slots) * 100;
-    html += '<i class="tb-b ' + dir + (i === n - 1 ? " last" : "") + '" data-k="' + i + '" style="left:' + left.toFixed(2) + "%;--h:" + h.toFixed(1) + "%;--d:" + (i * 14) + 'ms"></i>';
-  });
-  html += '<span class="tb-flag num" hidden></span>';
-  html += '<span class="tb-ax-l" aria-hidden="true"><b class="up">+$</b><b class="down">' + MINUS + "$</b></span>";
-  const wins = shown.filter((t) => t.realized_pnl > 0).length;
-  return '<div class="tb" data-slots="' + slots + '" data-n="' + n + '" role="img" title="Each closed trade: profit up, loss down' + (span ? ", " + esc(span) : "") + (list.length > n ? ", latest " + n : "") + '. Point to read one." aria-label="' +
-    esc(n + " closed trades" + (span ? " from " + span : "") + ", " + wins + " in profit") + '">' + html + "</div>";
+/** Cumulative realized result after each closed trade: [{t, v, c}] (c = running total). */
+function pnlSteps(list) {
+  let c = 0;
+  return list.map((t) => { c += t.realized_pnl; return { t: toMs(t.time), v: t.realized_pnl, c }; }).filter((p) => p.t != null);
 }
-/** Activity: five rising bars, lit in proportion to this robot's trades against the busiest robot's. */
-function meter(frac) {
-  const on = Math.max(isNum(frac) && frac > 0 ? 1 : 0, Math.round(Math.max(0, Math.min(1, frac || 0)) * 5));
-  let r = "";
-  for (let i = 0; i < 5; i++) { const h = 6 + i * 3.5; r += '<rect class="' + (i < on ? "on" : "") + '" x="' + (1.5 + i * 4.6).toFixed(1) + '" y="' + (23 - h).toFixed(1) + '" width="3.2" height="' + h.toFixed(1) + '" rx="1.2"/>'; }
-  return '<svg class="meter" viewBox="0 0 26 26" aria-hidden="true">' + r + "</svg>";
+const PS_W = 200, PS_H = 64;
+/**
+ * The robot's money path: its realized result stepping at every closed trade, from zero at the left. Above the
+ * zero line the area is green, below it coral; one shared time span and value scale for every card.
+ */
+function pnlPath(steps, sc) {
+  if (!steps.length) return '<div class="ps none"><i class="ps-zero"></i><span class="muted">No closed trades yet</span></div>';
+  const X = (t) => ((t - sc.t0) / (sc.t1 - sc.t0 || 1)) * PS_W;
+  const Y = (v) => 4 + (1 - (v - sc.lo) / (sc.hi - sc.lo || 1)) * (PS_H - 8);
+  const zy = Y(0);
+  let d = "M0," + zy.toFixed(2), prev = zy;
+  const xs = [];
+  for (const p of steps) {
+    const x = X(p.t), y = Y(p.c);
+    d += " L" + x.toFixed(2) + "," + prev.toFixed(2) + " L" + x.toFixed(2) + "," + y.toFixed(2);
+    prev = y; xs.push(x / PS_W * 100);
+  }
+  const endX = X(sc.t1);
+  d += " L" + endX.toFixed(2) + "," + prev.toFixed(2);
+  const area = d + " L" + endX.toFixed(2) + "," + zy.toFixed(2) + " Z";
+  const id = "ps" + Math.random().toString(36).slice(2, 7);
+  const last = steps[steps.length - 1], dir = direction(last.c, 0);
+  const span = dateFmt.format(steps[0].t) + " to " + dateFmt.format(last.t);
+  const wins = steps.filter((p) => p.v > 0).length;
+  return '<div class="ps" data-xs="' + xs.map((x) => x.toFixed(2)).join(",") + '" role="img" title="Realized result of its closed trades, ' + esc(span) + ": " + esc(money(last.c, { sign: true, dp: 0 })) + '. Point to read a trade." aria-label="' +
+    esc(steps.length + " closed trades from " + span + ", " + wins + " in profit, " + money(last.c, { sign: true, dp: 0 }) + " realized") + '">' +
+    '<svg viewBox="0 0 ' + PS_W + " " + PS_H + '" preserveAspectRatio="none" aria-hidden="true"><defs>' +
+    '<clipPath id="' + id + 'u"><rect x="0" y="-2" width="' + PS_W + '" height="' + (zy + 2).toFixed(2) + '"/></clipPath>' +
+    '<clipPath id="' + id + 'd"><rect x="0" y="' + zy.toFixed(2) + '" width="' + PS_W + '" height="' + (PS_H - zy + 2).toFixed(2) + '"/></clipPath>' +
+    '<linearGradient id="' + id + 'gu" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--up);stop-opacity:.34"/><stop offset="1" style="stop-color:var(--up);stop-opacity:.06"/></linearGradient>' +
+    '<linearGradient id="' + id + 'gd" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--down);stop-opacity:.05"/><stop offset="1" style="stop-color:var(--down);stop-opacity:.32"/></linearGradient></defs>' +
+    '<line class="ps-zl" x1="0" x2="' + PS_W + '" y1="' + zy.toFixed(2) + '" y2="' + zy.toFixed(2) + '"/>' +
+    '<path d="' + area + '" fill="url(#' + id + 'gu)" clip-path="url(#' + id + 'u)"/><path d="' + area + '" fill="url(#' + id + 'gd)" clip-path="url(#' + id + 'd)"/>' +
+    '<path class="ps-ln" d="' + d + '"/></svg>' +
+    '<i class="ps-knob ' + dir + '" style="left:' + (endX / PS_W * 100).toFixed(2) + "%;top:" + (prev / PS_H * 100).toFixed(2) + '%"></i>' +
+    '<span class="ps-end ' + dir + '" style="left:' + (endX / PS_W * 100).toFixed(2) + "%;top:" + (prev / PS_H * 100).toFixed(2) + '%">' + esc(money(last.c, { sign: true, dp: 0 })) + ' <small>realized</small></span>' +
+    '<i class="ps-cur" hidden></i><span class="ps-flag num" hidden></span></div>';
 }
-/** Money in the market: a rounded tank filled to the invested share (empty = all in cash). */
-function tank(pct) {
-  const f = Math.max(0, Math.min(100, isNum(pct) ? pct : 0)) / 100, h = 17 * f;
-  return '<svg class="tank" viewBox="0 0 26 26" aria-hidden="true"><rect class="tk-b" x="5" y="3.5" width="16" height="19" rx="4.5"/>' +
-    (h > 0.3 ? '<rect class="tk-f" x="6.5" y="' + (21 - h).toFixed(1) + '" width="13" height="' + h.toFixed(1) + '" rx="2.6"/>' : '<path class="tk-0" d="M8.5 18.2h9"/>') + "</svg>";
-}
-function miniBar(pct) {
-  return '<i class="mb" aria-hidden="true"><i style="width:' + Math.max(4, Math.min(100, pct || 0)).toFixed(0) + '%"></i></i>';
-}
-
 // ---------- strategies: each card is the hero's question for one robot, no jargon on the face ----------
 const PARAM_NAMES = { fast: "Fast EMA", slow: "Slow EMA", atr_period: "ATR period", atr_stop: "Trailing stop (x ATR)", window: "Average window", entry_z: "Buy below z-score", exit_z: "Sell at z-score", stop_pct: "Stop-loss %" };
 const PLAIN_HOW = {
@@ -1196,34 +1181,35 @@ function renderStrategies() {
   const all = scored.length === 2 ? "Both robots" : "All " + scored.length + " robots";
   setHeading("strat-h", !scored.length ? "Strategies" : behind === scored.length ? all + " trail buy-and-hold" : behind === 0 ? all + " beat buy-and-hold" :
     plainName(scored[0].s) + " beats buy-and-hold, " + (scored.length - behind === 1 ? "the rest trail" : behind + " trail"));
-  // one shared scale for every card's bars, centred on zero, and one for every card's trade bars
-  const reach = Math.max(0.5, ...rows.flatMap((x) => [x.ret, x.holdRet]).filter(isNum).map(Math.abs));
-  const pnlReach = Math.max(1, ...rows.flatMap((x) => x.closed.slice(-TB_MAX).map((t) => Math.abs(t.realized_pnl))));
-  const maxTrades = Math.max(1, ...rows.map((x) => (isNum(x.trades) ? x.trades : 0)));
+  // one shared time span and value scale for every card's money path, so the two robots compare at a glance
+  rows.forEach((x) => { x.steps = pnlSteps(x.closed); });
+  const allSteps = rows.flatMap((x) => x.steps);
+  const cs = allSteps.map((p) => p.c);
+  const sc = allSteps.length ? { t0: Math.min(...allSteps.map((p) => p.t)), t1: Math.max(...allSteps.map((p) => p.t)), lo: Math.min(0, ...cs), hi: Math.max(0, ...cs) } : null;
+  if (sc) { const pad = (sc.t1 - sc.t0) * 0.02 || 3600e3; sc.t0 -= pad; sc.t1 += pad; const r = (sc.hi - sc.lo) || 1; sc.lo -= r * 0.06; sc.hi += r * 0.06; }
   const ids = rows.map((x) => x.s.id).join(",");
   if (box._ids !== ids) {
     box.innerHTML = rows.map(({ s }) => '<article class="card strat lift" id="strat-' + esc(s.id) + '" data-sid="' + esc(s.id) + '" aria-label="' + esc(plainName(s)) + '">' +
-      '<div class="strat-top"></div><div class="tile well" data-glyph="' + esc(plainName(s)) + '">' + icon(STRAT_ICONS[s.id] || "hold", 160, ' data-fit="0.74"') + '</div><div class="strat-main"></div><div class="strat-foot"></div>' +
+      '<div class="strat-top"></div><div class="tile well" data-glyph="' + esc(plainName(s)) + '">' + icon(STRAT_ICONS[s.id] || "hold", 160, ' data-fit="0.82"') + '</div><div class="strat-main"></div><div class="strat-foot"></div>' +
       '<div class="pop" popover id="pop-' + esc(s.id) + '"></div></article>').join("") ||
       '<div class="card empty">' + icon("empty", 84) + "<span>No strategies yet</span></div>";
     box._ids = ids;
     watchIcons(box);
   }
   ui.stratClosed = {};
-  rows.forEach(({ s, r, ret, holdRet, vs, trades, winRate, closed }) => {
+  rows.forEach(({ s, r, ret, holdRet, vs, trades, winRate, closed, steps }) => {
     const card = document.getElementById("strat-" + s.id);
     if (!card) return;
-    ui.stratClosed[s.id] = closed.slice(-TB_MAX);
+    ui.stratClosed[s.id] = closed;
     const has = isNum(vs);
     const cls = has ? direction(vs, 2) : "flat";
     const exposure = isNum(s.exposure_pct) ? s.exposure_pct : 0;
-    // the small facts as small visuals: a ring for wins, a bar for activity, dots for money in the market
-    // only "wins" keeps a word: the trade count and the share invested read from their glyphs (names on hover)
+    // three small facts, R04-style: a figure over its word; only the win share keeps a glyph (its ring)
     const tradesN = isNum(trades) ? trades : null;
     const meta = [
       '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '">' + '<span class="mv ring">' + ring(winRate) + '</span><span class="mt"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b><span>won</span></span></span>",
-      '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period" + (rows.length > 1 ? ", bars against the busiest robot" : "")) + '">' + '<span class="mv">' + meter(tradesN == null ? 0 : tradesN / maxTrades) + '</span><span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span></span>",
-      '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now") + '">' + '<span class="mv">' + tank(exposure) + '</span><span class="mt"><b>' + esc(fmtNum(exposure < 0.5 ? 100 : exposure, 0, 0)) + "%</b><span>" + (exposure < 0.5 ? "in cash" : "invested") + "</span></span></span>",
+      '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period") + '"><span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span></span>",
+      '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now") + '"><span class="mt"><b>' + esc(fmtNum(exposure < 0.5 ? 100 : exposure, 0, 0)) + "%</b><span>" + (exposure < 0.5 ? "in cash" : "invested") + "</span></span></span>",
     ].join("");
     const head = '<h3>' + esc(plainName(s)) + '</h3><button type="button" class="info" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works" title="How it works">' + INFO_SVG + "</button>" +
       '<button type="button" class="solo-btn" data-solo="' + esc(s.id) + '" title="Race it alone against buy-and-hold" aria-label="Show ' + esc(plainName(s)) + ' alone in the race"' + (isNum(ret) ? "" : " disabled") + ">" + PLAY_SVG + "</button>";
@@ -1232,9 +1218,8 @@ function renderStrategies() {
     const body = '<div class="strat-v"><div class="sv-l">' +
       '<div class="vbig ' + cls + '" title="' + esc(has ? "Ends " + signedPct(vs) + " against buy-and-hold's value: its return " + signedPct(ret) + ", hold's " + signedPct(holdRet) : "No result yet") + '">' +
       (has ? bigNumber(vs, true) : "<span>\u2013</span>") + "</div>" +
-      '<div class="vcap"><span class="muted">' + (has ? "vs hold" : "Waiting for its first signal") + "</span></div></div>" +
-      compareBars("Robot", ret, holdRet, reach) + "</div>" +
-      tradeBars(closed, pnlReach);
+      '<div class="vcap ' + cls + '">' + (has ? arrow(cls) + esc(CARD_VERB[cls]) : '<span class="muted">Waiting for its first signal</span>') + "</div></div>" +
+      (sc ? pnlPath(steps, sc) : pnlPath([], null)) + "</div>";
     const main = card.querySelector(".strat-main");
     if (main._html !== body) {
       const before = card._vs;
@@ -1259,32 +1244,31 @@ function renderStrategies() {
     if (popEl._html !== pop) { popEl.innerHTML = pop; popEl._html = pop; }
   });
 }
-/** Trade bars: point at one to read it; the card's race button shows that robot alone in the hero. */
+/** The money path: point along it to read the closed trade at that step; the race button shows that robot alone in the hero. */
 function bindStrategies() {
   const box = $("strategies");
   const pick = (e) => {
-    const tb = e.target.closest && e.target.closest(".tb");
-    if (!tb || tb.classList.contains("none")) return;
-    const sid = tb.closest(".strat").dataset.sid, list = (ui.stratClosed || {})[sid] || [];
-    const slots = +tb.dataset.slots, n = +tb.dataset.n, r = tb.getBoundingClientRect();
-    const k = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * slots) - (slots - n)));
+    const ps = e.target.closest && e.target.closest(".ps");
+    if (!ps || ps.classList.contains("none")) return;
+    const sid = ps.closest(".strat").dataset.sid, list = (ui.stratClosed || {})[sid] || [];
+    const xs = (ps.dataset.xs || "").split(",").map(Number), r = ps.getBoundingClientRect();
+    const fx = ((e.clientX - r.left) / r.width) * 100;
+    let k = 0;
+    for (let i = 0; i < xs.length; i++) if (Math.abs(xs[i] - fx) < Math.abs(xs[k] - fx)) k = i;
     const t = list[k];
-    tb.querySelectorAll(".tb-b.on").forEach((b) => b.classList.remove("on"));
-    const bar = tb.querySelector('.tb-b[data-k="' + k + '"]');
-    if (!bar || !t) return;
-    bar.classList.add("on");
-    tb.classList.add("hov");
-    const flag = tb.querySelector(".tb-flag");
-    flag.hidden = false;
-    flag.className = "tb-flag num " + direction(t.realized_pnl, 2);
+    if (!t) return;
+    ps.classList.add("hov");
+    const cur = ps.querySelector(".ps-cur"), flag = ps.querySelector(".ps-flag");
+    cur.hidden = false; flag.hidden = false;
+    cur.style.left = xs[k].toFixed(2) + "%";
+    flag.className = "ps-flag num " + direction(t.realized_pnl, 2);
     flag.innerHTML = "<b>" + arrow(direction(t.realized_pnl, 2)) + esc(money(t.realized_pnl, { sign: true })) + "</b> " + esc(coinName(t.symbol)) + " \u00B7 " + esc(dateFmt.format(toMs(t.time)));
-    const x = parseFloat(bar.style.left);
-    flag.style.left = Math.max(0, Math.min(100, x)).toFixed(2) + "%";
-    flag.classList.toggle("flip", x > 60);
+    flag.style.left = xs[k].toFixed(2) + "%";
+    flag.classList.toggle("flip", xs[k] > 55);
   };
-  const clear = (tb) => { if (!tb) return; tb.classList.remove("hov"); tb.querySelectorAll(".tb-b.on").forEach((b) => b.classList.remove("on")); const f = tb.querySelector(".tb-flag"); if (f) f.hidden = true; };
+  const clear = (ps) => { if (!ps) return; ps.classList.remove("hov"); ps.querySelectorAll(".ps-cur, .ps-flag").forEach((x) => { x.hidden = true; }); };
   box.addEventListener("pointermove", pick);
-  box.addEventListener("pointerout", (e) => { const tb = e.target.closest && e.target.closest(".tb"); if (tb && !tb.contains(e.relatedTarget)) clear(tb); });
+  box.addEventListener("pointerout", (e) => { const ps = e.target.closest && e.target.closest(".ps"); if (ps && !ps.contains(e.relatedTarget)) clear(ps); });
   box.addEventListener("click", (e) => {
     const b = e.target.closest(".solo-btn");
     if (!b || b.disabled) return;
@@ -1309,7 +1293,7 @@ function marketSpark(values, dir) {
     '<polyline class="ms-line ' + dir + '" points="' + pts.join(" ") + '" vector-effect="non-scaling-stroke"/></svg>' +
     // the latest close: a ringed knob; pointing along the line reads any earlier price
     '<i class="ms-knob ' + dir + '" style="top:' + (lastY / 40 * 100).toFixed(2) + '%"></i>' +
-    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span><span class="ms-tag" aria-hidden="true">24h</span>';
+    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span>';
 }
 /** Which trades the lower sections speak about: the replay until the live fund is a day old (the same rule as the timeline). */
 function tradeKind() {
@@ -1336,10 +1320,12 @@ function renderMarkets() {
   const worst = syms.slice().sort((a, b) => nets[a] - nets[b])[0];
   setHeading("mkt-h", !syms.length ? "Markets" : lost === 0 ? "Robots gained on every market" : lost === syms.length ? "Robots lost on every market, most on " + coinName(worst) : "Robots lost on " + lost + " of " + syms.length + " markets");
   const markets = d.markets || [];
+  // one scale for every card's result bar: the worst (or best) market fills its bar, so "most on BTC" is seen
+  const netReach = Math.max(1, ...syms.map((k) => Math.abs(nets[k])));
   const ids = markets.map((m) => m.symbol).join(",");
   if (box._ids !== ids) {
     box.innerHTML = markets.map((mk) => '<article class="mkt card lift" id="mkt-' + esc(mk.symbol) + '" data-coin="' + esc(mk.symbol) + '" tabindex="0" aria-label="' + esc(mk.display || mk.symbol) + '">' +
-      '<div class="tile coin float" data-glyph="' + esc(coinName(mk.symbol)) + '">' + icon(COIN_ICONS[mk.symbol] || "empty", 96, ' data-still data-hover data-fit="0.86"') + '</div><div class="mkt-id"></div><div class="mkt-rob"></div><div class="mkt-sp"></div><div class="mkt-foot"></div></article>').join("") ||
+      '<div class="tile coin float" data-glyph="' + esc(coinName(mk.symbol)) + '">' + icon(COIN_ICONS[mk.symbol] || "empty", 128, ' data-still data-hover data-fit="0.86"') + '</div><div class="mkt-id"></div><div class="mkt-chg"></div><div class="mkt-sp"></div><div class="mkt-rob"></div><div class="mkt-foot"></div></article>').join("") ||
       '<div class="card empty">' + icon("warmup", 84) + "<span>Waiting for prices</span></div>";
     box._ids = ids;
     watchIcons(box);
@@ -1363,15 +1349,18 @@ function renderMarkets() {
     const idHtml = '<span class="sym">' + esc(coinName(mk.symbol)) + (mk.stale && isNum(mk.price) ? '<span class="tag" title="No fresh quote' + (mk.updated ? " since " + esc(fullTime(mk.updated)) : "") + '">stale</span>' : "") +
       srcHtml + "</span>" +
       '<span class="pr" title="' + esc(fTitle) + '"><span class="price num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
-      '<i class="tick-arw" aria-hidden="true"></i>' + (isNum(ch) ? '<span class="chg ' + direction(ch, 2) + '">' + arrow(direction(ch, 2)) + esc(signedPct(ch)) + "</span>" : "") + "</span>";
+      '<i class="tick-arw" aria-hidden="true"></i></span>';
+    const chgHtml = isNum(ch) ? '<span class="chg ' + direction(ch, 2) + '" title="Price change over the last 24 hours">' + arrow(direction(ch, 2)) + esc(signedPct(ch)) + '<small>24h</small></span>' : "";
     const ref = mk.reference;
     // the robots on this market over the same period as the trades: the link back to "did they beat holding?"
     const net = nets[mk.symbol];
     const robTitle = "Realized by the robots on " + coinName(mk.symbol) + " over the " + (kind === "live" ? "paper fund's life" : "7-day replay");
     // the robots' result on this market leads the card, top right, in the section headline's colour
+    const ndir = isNum(net) ? direction(net, 0) : "none";
     const robHtml = isNum(net)
-      ? '<span class="rob ' + direction(net, 0) + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="sr-only">Robots</span><b>' + arrow(direction(net, 0)) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>"
-      : '<span class="rob none" title="No closed trades on this market in the period">' + BOT_SVG + '<span class="sr-only">Robots</span><b>\u2013</b></span>';
+      ? '<span class="rob ' + ndir + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="rob-w">Robots</span><b>' + arrow(ndir) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>" +
+        '<i class="rob-bar ' + ndir + '" aria-hidden="true"><i style="width:' + Math.max(3, (Math.abs(net) / netReach) * 100).toFixed(1) + '%"></i></i>'
+      : '<span class="rob none" title="No closed trades on this market in the period">' + BOT_SVG + '<span class="rob-w">Robots</span><b>\u2013</b></span><i class="rob-bar none" aria-hidden="true"></i>';
     let foot = "";
     if (ref) {
       foot += ref.error
@@ -1383,10 +1372,11 @@ function renderMarkets() {
     if (w && !isNum(mk.price)) {
       sp = '<div class="warm">' + icon("warmup", 28, " data-still") + '<div class="b"><i style="width:' + Math.max(3, Math.min(100, w.pct || 0)).toFixed(0) + '%"></i></div></div>';
     } else {
-      // the price line stays neutral: green and red on these cards belong to the robots' result
-      sp = marketSpark(spark, "flat");
+      // the price line in its own 24h direction (R07); the robots' result sits apart, under the rule
+      sp = marketSpark(spark, dir);
     }
-    const idEl = card.querySelector(".mkt-id"), spEl = card.querySelector(".mkt-sp"), footEl = card.querySelector(".mkt-foot"), robEl = card.querySelector(".mkt-rob");
+    const idEl = card.querySelector(".mkt-id"), spEl = card.querySelector(".mkt-sp"), footEl = card.querySelector(".mkt-foot"), robEl = card.querySelector(".mkt-rob"), chgEl = card.querySelector(".mkt-chg");
+    if (chgEl._html !== chgHtml) { chgEl.innerHTML = chgHtml; chgEl._html = chgHtml; }
     if (robEl._html !== robHtml) { robEl.innerHTML = robHtml; robEl._html = robHtml; }
     if (idEl._html !== idHtml) { idEl.innerHTML = idHtml; idEl._html = idHtml; }
     if (spEl._html !== sp) { spEl.innerHTML = sp; spEl._html = sp; watchIcons(spEl); }
@@ -1583,18 +1573,20 @@ function timeline(kind) {
     for (const t of mine) {
       const ms = toMs(t.time);
       if (t.side === "buy") { if (open[t.strategy] == null) open[t.strategy] = ms; }
-      else if (open[t.strategy] != null) { spans.push({ a: open[t.strategy], b: ms, s: t.strategy }); open[t.strategy] = null; }
+      else if (open[t.strategy] != null) { spans.push({ a: open[t.strategy], b: ms, s: t.strategy, res: isNum(t.realized_pnl) ? direction(t.realized_pnl, 2) : "flat" }); open[t.strategy] = null; }
     }
     for (const sid of Object.keys(open)) {
       if (open[sid] != null && (kind === "replay" || openPos.has(sid + "|" + sym))) spans.push({ a: open[sid], b: t1, s: sid, open: true });
     }
     let track = '<i class="tl-line"></i>';
+    // each holding is a capsule from its buy to its sell, tinted by how that sell ended (the buy is the capsule's start)
     for (const sp of spans) {
-      track += '<i class="tl-span' + (sp.open ? " open" : "") + (sp.s === "meanrev" ? " lo" : "") + '" style="left:calc(' + X(sp.a) + " + 1px);width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + ' - 2px))"></i>';
+      track += '<i class="tl-span' + (sp.open ? " open" : " " + sp.res) + '" style="left:' + X(sp.a) + ";width:max(6px, calc(" + X(sp.b) + " - " + X(sp.a) + '))"></i>';
     }
-    // clusters: greedy from the left, each holds every marker within minGap of its first one
+    // markers are the sells (the results); clusters: greedy from the left, each holds every sell within minGap of its first one
     const groups = [];
     for (const t of mine) {
+      if (t.side !== "sell") continue;
       const ms = toMs(t.time);
       const g = groups[groups.length - 1];
       if (g && ms - g.t0 < minGap) { g.items.push(t); g.t1 = ms; } else groups.push({ t0: ms, t1: ms, items: [t] });
@@ -1619,8 +1611,9 @@ function timeline(kind) {
         const pnl = sells.reduce((x, t) => x + t.realized_pnl, 0);
         const res = sells.length ? direction(pnl, 2) : "flat";
         const label = g.items.length + " trades in " + coinName(sym) + " around " + fullTime(mid) + (sells.length ? ", " + money(pnl, { sign: true }) + " realized" : "");
-        // several trades close together: one small neutral dot, the count and results in its tooltip
-        track += '<button type="button" class="tl-m grp" style="left:' + X(mid) + '" data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '" aria-label="' + esc(label) + '"></button>';
+        // several sells close together: one marker for their net result, the count and each result in its tooltip
+        const sz = sells.length ? ";--s:" + sellSize(pnl) + "px" : "";
+        track += '<button type="button" class="tl-m sell grp ' + res + '" style="left:' + X(mid) + sz + '" data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '" aria-label="' + esc(label) + '">' + (res !== "flat" ? MARK_SVG[res] : "") + "</button>";
       }
     }
     // the coin names the row; what the robots realized on it is said once, on its market card below (and here on hover)
@@ -1742,7 +1735,7 @@ function renderActivity() {
       : "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades") + "</span>" : "";
   if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
   const key = ui.tab === "log" ? "" : '<span title="A sell that made money; bigger means more"><i class="k sell up">' + MARK_SVG.up + '</i>Profit</span><span title="A sell that lost money; bigger means more"><i class="k sell down">' + MARK_SVG.down + "</i>Loss</span>" +
-    '<span title="A buy; the line after it is the time held"><i class="k buy"></i>Buy</span>';
+    '<span title="Time held, from the buy to the sell"><i class="k held"></i>Held</span>';
   setHtml($("act-key"), key);
   let html = "", total = 0;
   if (ui.tab === "log") {

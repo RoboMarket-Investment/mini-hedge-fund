@@ -54,8 +54,8 @@ const PALETTES = {
   light: {
     // R10: white clay lit mostly from above (outlines, not shading, carry the form), deep teal solids, thin
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
-    slab: '#f4f6f6', tower: '#eef3f3', fund: '#2a6d70', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
-    rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#dfe8ec',
+    slab: '#eef2f2', tower: '#c4ced2', fund: '#2a6d70', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
+    rim: '#ffffff', edge: '#8e9b9d', edgeA: 1, slabEdgeA: 1, hull: '#8e9b9d', lineA: 1, linePx: 1.3, topLift: 0.06, sideTint: '#a9b7be',
     win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
     fres: 0.18, spec: 0.05, fall: 0.12, pool: 0.03, contactAO: 0.32, groove: 0.0, slabFall: 0.1, refl: 0.08, reflFade: 3,
     contact: 0.26, ground: 0.3, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
