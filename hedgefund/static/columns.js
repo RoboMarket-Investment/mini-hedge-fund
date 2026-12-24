@@ -99,7 +99,7 @@ void main(){float f=pow(1.-abs(dot(normalize(vN),uView)),1.6);float t=clamp((vW.
 gl_FragColor=vec4(uCol,uA*(.5+1.1*f+.5*t));}`;
 const RIG = {
   dark: { amb: 0.42, sun: 0.66, lift: 0.2, fall: 0.4, soft: 0.3, key: [-0.3, 0.43, 0.85] },
-  light: { amb: 0.9, sun: 0.14, lift: 0.1, fall: 0.16, soft: 0.1, key: [-0.25, 0.83, 0.5] },
+  light: { amb: 0.74, sun: 0.42, lift: 0.04, fall: 0.18, soft: 0.34, key: [-0.25, 0.83, 0.5] },
 };
 const U = (value) => ({ value });
 const flatColor = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);

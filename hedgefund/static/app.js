@@ -514,9 +514,8 @@ function renderMini() {
   const gap = gapPct(end.f, end.h), cls = direction(gap, 2);
   const mini = $("mini-verdict");
   mini.className = "mini-verdict " + cls;
-  // the page's answer stays in view while the details scroll by: the gap, its words, and the two values it compares
-  patch(mini, '<b>' + arrow(cls) + esc(signedNum(gap, 2)) + '%</b><span class="mv-w">' + esc(VERB_WORDS[cls]) + '</span>' +
-    '<span class="mv-v"><i class="sw f" aria-hidden="true"></i>' + esc(money(end.f, { dp: 0 })) + '<small>vs</small><i class="sw h" aria-hidden="true"></i>' + esc(money(end.h, { dp: 0 })) + "</span>", "");
+  // the fund's verdict stays in view while the details scroll by, quietly: each section leads with its own answer
+  patch(mini, '<span class="mv-f">Fund</span><b>' + arrow(cls) + esc(signedNum(gap, 2)) + '%</b><span class="mv-w">' + esc(VERB_WORDS[cls]) + "</span>", "");
 }
 function renderControls() {
   const d = ui.data;
@@ -537,8 +536,8 @@ function renderChips() {
       hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
       icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.84"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
       '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b>' +
-      // r19: a row is a control (it shows that robot alone in the towers): a play cue at its end says so
-      '<i class="cgo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5.5 3.6v8.8L12.4 8z" fill="currentColor"/></svg></i></button>').join("");
+      // a row is a control (it shows that robot alone in the towers): a chevron at its end says so
+      '<i class="cgo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>').join("");
     box._ids = ids;
     watchIcons(box);
   }
@@ -722,7 +721,7 @@ function buildStrip() {
     // r19: on a phone the period's own ends are hidden, so the first day tick names its month; r20: on a desktop
     // every day tick names its month, so the axis reads one way from the start date to Now
     .map((x, i) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc((!narrowQuery.matches || i === 0) && !/\d:\d/.test(x.label) ? dateFmt.format(x.t) : /^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
-  const ticks = tickList.map((x) => {
+  const ticks = tickList.filter((x) => !narrowQuery.matches || (x.t - hero.t0) / span > 0.07).map((x) => {
     const tx = (((x.t - hero.t0) / span) * 1000).toFixed(1);
     return '<line class="tk" x1="' + tx + '" x2="' + tx + '" y1="0" y2="' + SVH + '"/>';
   }).join("");
@@ -1081,7 +1080,9 @@ function tickTimes(t0, t1, max) {
   const off = new Date(t0).getTimezoneOffset() * 60e3;
   const pad = span * 0.04;
   const list = (step) => { const out = []; for (let t = Math.ceil((t0 + pad - off) / step) * step + off; t <= t1 - pad; t += step) out.push(t); return out; };
-  const step = steps.find((s) => list(s).length <= max) || 168 * H;
+  // days are named by day, never by a row of 00:00 and 12:00; clock labels are wide, so a phone takes fewer
+  const fits = (s) => (span < 60 * H || s >= 24 * H) && list(s).length <= (s < 24 * H && narrowQuery.matches ? 5 : max);
+  const step = steps.find(fits) || 168 * H;
   let prevMonth = null;
   return list(step).map((t) => {
     const dt = new Date(t);
@@ -1382,7 +1383,7 @@ function renderMarkets() {
   const markets = d.markets || [];
   const ids = markets.map((m) => m.symbol).join(",");
   if (box._ids !== ids) {
-    box.innerHTML = '<canvas aria-hidden="true"></canvas>' + (markets.length ? '<i class="c-line"></i><b class="c-zero num" aria-hidden="true">$0</b><span class="c-bots" aria-hidden="true">' + BOT_SVG + "Robots</span>"
+    box.innerHTML = '<canvas aria-hidden="true"></canvas>' + (markets.length ? '<i class="c-line"></i><b class="c-zero num" aria-hidden="true">$0</b>'
       : '<div class="empty">' + icon("warmup", 84) + "<span>Waiting for prices</span></div>") +
       markets.map((mk) => '<div class="c-g" data-key="' + esc(mk.symbol) + '" data-coin="' + esc(mk.symbol) + '"><button type="button" class="c-hit" data-sym="' + esc(mk.symbol) + '"></button>' +
         '<div class="m-sp"></div>' + icon(COIN_ICONS[mk.symbol] || "empty", 128, ' data-still data-hover data-stand="' + esc(mk.symbol) + '"') +
@@ -1401,8 +1402,8 @@ function renderMarkets() {
     const ch = mk.change_24h_pct, cdir = isNum(ch) ? direction(ch, 1) : "flat";
     // the header already says Demo; a market names its source only when prices come from a feed
     const note = mk.stale ? '<em class="stale">stale</em>' : src && src !== "demo" ? '<em class="src">' + esc(src === "coinbase" ? "Coinbase" : sourceLabel(src)) + "</em>" : "";
-    const id = '<span class="n">' + esc(coinName(mk.symbol)) + note + '</span><span class="v num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
-      '<span class="c num">' + (isNum(ch) ? arrow(cdir) + esc(cdir === "flat" ? "Flat" : signedPct(ch, 1)) + "<small>24h</small>" : "") + "</span>" +
+    const id = '<span class="n">' + esc(coinName(mk.symbol)) + '</span><span class="v num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" + note +
+      '<span class="c num">' + (isNum(ch) ? arrow(cdir) + esc(cdir === "flat" ? "Flat" : signedPct(ch, 1)) + "<small>in 24h</small>" : "") + "</span>" +
       (ref ? '<span class="r num">spot ' + (ref.error || !isNum(ref.price) ? "\u2013" : esc(price(ref.price))) + "</span>" : "");
     const idEl = g.querySelector(".m-id");
     setHtml(idEl, id);
@@ -1440,50 +1441,47 @@ function layoutMarkets(p) {
   const box = p.box, list = ui.columns || [], W = box.clientWidth, H = box.clientHeight, n = list.length;
   if (!n || W < 40 || H < 40) return;
   const G = colGeo(), C = clay();
-  const GUT = W < 870 ? 76 : 54, END = 44;
-  let step = Math.min(250, (W - GUT - END) / n);
-  const tight = step < 176;
+  const PAD = 40, GUT = 48;
+  let step = (W - PAD - GUT - 28) / n;
+  const tight = step < 262, drop = tight && W > 640 ? 24 : 0;
   if (tight) step = W / n;
-  const x0 = tight ? 0 : GUT + (W - GUT - END - step * n) / 2;
-  const cw = Math.min(112, step * (tight ? 0.7 : 0.45)), ppu = cw / (2 * G.HALF_W), hd = G.HALF_D * ppu, CAP = tight ? 6 : 9;
+  const x0 = tight ? 0 : PAD + GUT;
+  const cw = tight ? Math.min(112, step * 0.7) : Math.min(116, step * 0.38), ppu = cw / (2 * G.HALF_W), hd = G.HALF_D * ppu, CAP = tight ? 6 : 9;
   const vals = list.map((c) => (isNum(c.net) ? c.net : 0)), hi = Math.max(0, ...vals), lo = Math.max(0, ...vals.map((v) => -v));
-  const zero0 = tight ? 206 : Math.round(H * 0.4), reach = Math.max(40, H - (tight ? 122 : 128) - hd - zero0), scale = hi + lo > 0 ? reach / (hi + lo) : 0, zero = zero0 + hi * scale;
+  const zero0 = tight ? 206 + drop : 176, reach = Math.max(40, H - (tight ? 122 : 40) - hd - zero0), scale = hi + lo > 0 ? reach / (hi + lo) : 0, zero = zero0 + hi * scale;
   box.classList.toggle("tight", tight);
-  const ans = box.closest(".ans");
-  if (ans._zero !== zero) { ans._zero = zero; ans.style.setProperty("--zero", zero.toFixed(0) + "px"); }
   const X = (i) => (tight ? (i + 0.5) * step : x0 + i * step + cw / 2);
-  const ln = box.querySelector(".c-line"), l0 = tight ? 6 : x0 - 14;
+  const ln = box.querySelector(".c-line"), l0 = tight ? 6 : x0 - 12;
   putAt(ln, l0, zero - 1);
-  ln.style.width = ((tight ? W - 6 : Math.min(W - 24, x0 + step * n + 12)) - l0).toFixed(1) + "px";
+  ln.style.width = ((tight ? W - 6 : W - PAD) - l0).toFixed(1) + "px";
   putAt(box.querySelector(".c-zero"), l0 - 10, zero);
-  putAt(box.querySelector(".c-bots"), l0 - 10, zero + 40);
   const items = [], some = vals.some((v) => v);
   list.forEach((c, i) => {
     const g = box.querySelector('.c-g[data-key="' + CSS.escape(c.sym) + '"]'), cx = X(i), glow = (p.glow[c.sym] || 0) * 0.2;
     const full = vals[i] * scale, y = full * p.grow, dir = isNum(c.net) ? direction(c.net, 0) : "flat", up = Math.max(0, y);
+    const loud = c.key || !some, right = cx + cw / 2 + 14, side = step - cw - 44;
     items.push({ kind: "clay", x: cx, lo: 0, hi: CAP, color: C.cap, bevel: 0.045, glow });
-    const loud = c.key || !some;
-    if (y < -0.5) items.push({ kind: "clay", x: cx, lo: y, hi: 0, size: 0.9, color: loud ? C.bad : C.badQuiet, fall: isLight() ? 0.2 : 0.5, glow });
+    if (y < -0.5) items.push({ kind: "clay", x: cx, lo: y, hi: 0, size: 0.9, color: loud ? C.bad : C.badQuiet, fall: isLight() ? 0.2 : 0.5, glow: glow + (loud && !isLight() ? 0.12 : 0) });
     if (y > 0.5) items.push({ kind: "clay", x: cx, lo: CAP, hi: CAP + y, size: 0.9, color: loud ? C.good : C.goodQuiet, glow });
-    standIcon(g.querySelector("img[data-stand]"), cw * 0.74, cx, zero - CAP - up + ppu * 0.2);
+    standIcon(g.querySelector("img[data-stand]"), cw * (tight ? 0.74 : 0.86), cx, zero - CAP - up + ppu * 0.2);
     const fig = g.querySelector(".c-fig"), text = isNum(c.net) ? money(c.net, { sign: true, dp: 0 }) : "\u2013";
     fig.className = "c-fig num " + dir;
     fig.style.opacity = p.grow < 1 ? p.grow.toFixed(2) : "";
     setHtml(fig, esc(text));
-    const len = isNum(c.net) ? money(c.net, { sign: true, dp: 0 }).length : 1, wide = !tight && i === n - 1 ? END - 18 : 0, room = tight ? step - 6 : step - cw - 14 + wide;
-    fig.style.fontSize = Math.min(tight ? (c.key ? 24 : 20) : c.key ? 46 : 34, room / (len * 0.55)).toFixed(1) + "px";
-    // every figure on one row: beside its bar just under the line, or along the foot of the panel on a phone
-    if (tight) putAt(fig, cx, H - 84); else putAt(fig, cx + cw / 2 + 9, zero + 40);
+    fig.style.fontSize = Math.min(tight ? (c.key ? 24 : 20) : c.key ? 52 : 38, (tight ? step - 6 : side) / (text.length * 0.55)).toFixed(1) + "px";
+    // what the robots made of it: the figure beside its bar just under the line, its trades right below it
+    if (tight) putAt(fig, cx, H - 84); else putAt(fig, right, zero + 44);
+    putAt(g.querySelector(".c-lab"), tight ? cx : right, tight ? H - 58 : zero + 80);
+    // the market itself, all of it beside its coin: name and price, 24 hours of price, the move they add up to
     const sp = g.querySelector(".m-sp"), id = g.querySelector(".m-id");
-    const sw = tight ? step - 16 : step - 34, sh = tight ? 34 : 84, sy = tight ? 82 : zero0 - 212;
-    putAt(sp, tight ? cx - sw / 2 : cx - cw / 2, sy);
+    const sw = tight ? step - 16 : side, sh = tight ? 34 : 44, sy = tight ? 82 + drop : zero - Math.max(0, full) - 84;
+    putAt(sp, tight ? cx - sw / 2 : right, sy);
     sp.style.width = sw.toFixed(1) + "px"; sp.style.height = sh + "px";
-    if (tight) putAt(id, cx, 10); else putAt(id, cx + cw / 2 + 9, zero0 - 18);
-    putAt(g.querySelector(".c-lab"), tight ? cx : cx - cw / 2, H - (tight ? 58 : 80));
-    const hit = g.querySelector(".c-hit"), l = tight ? cx - step / 2 + 2 : cx - cw / 2 - 14, t = tight ? 2 : sy - 18;
+    if (tight) putAt(id, cx, 10 + drop); else { putAt(id, right, sy - 10); id.style.width = sw.toFixed(1) + "px"; }
+    const hit = g.querySelector(".c-hit"), l = tight ? cx - step / 2 + 2 : cx - cw / 2 - 14, t = tight ? 2 + drop : sy - 74;
     putAt(hit, l, t);
-    hit.style.width = (step - (tight ? 4 : 5) + (wide && END + 8)).toFixed(1) + "px";
-    hit.style.height = (H - (tight ? 6 : 22) - t).toFixed(1) + "px";
+    hit.style.width = (step - 4).toFixed(1) + "px";
+    hit.style.height = (H - (tight ? 6 : 16) - t).toFixed(1) + "px";
   });
   paintColumns(p, { w: W, h: H, ppu, oy: zero, items });
 }
@@ -1682,7 +1680,7 @@ function timeline(kind) {
   const all = Object.values(groupsBy).flat();
   const maxPnl = Math.max(1, ...all.map((g) => Math.abs(g.pnl)));
   // r21: a linear dollar scale (the sqrt scale made every bar look alike): a $5 trade is a stub, the worst a long bar
-  const H = narrowQuery.matches ? 19 : 26;
+  const H = narrowQuery.matches ? 19 : 32;
   const stemH = (v) => Math.round(4 + H * Math.min(1, Math.abs(v) / maxPnl));
   // the two results worth naming, across every row: the biggest loss and the biggest win, labelled at their bars
   const worstG = all.filter((g) => g.pnl < 0).sort((a, b) => a.pnl - b.pnl)[0] || null;
@@ -1716,7 +1714,7 @@ function timeline(kind) {
     const allLost = closed.length >= 3 && wins === 0;
     const winHtml = '<span class="tl-net' + (allLost ? " lost" : "") + '" title="' + esc(idTitle) + '">' + (closed.length ? winRing(wp) + '<span class="tn"><b>' + esc(fmtNum(wp, 0, 0)) + "%</b><span>" + esc(allLost ? "all " + closed.length + " lost" : wins + " of " + closed.length) + "</span></span>" : "\u2013") + "</span>";
     rows += '<div class="tl-row' + (allLost ? " lost" : "") + '" data-sym="' + esc(sym) + '"><div class="tl-id" title="' + esc(idTitle) + '">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-badge data-fit="0.84"') + '<span class="sr-only">' + esc(idTitle) + "</span>" +
-      '</div><div class="tl-track" style="--bw:' + Math.max(4, Math.min(22, (tw / Math.max(1, ...Object.values(groupsBy).map((x) => x.length))) * 0.56)).toFixed(1) + 'px">' + track + "</div>" + winHtml + "</div>";
+      '</div><div class="tl-track" style="--bw:' + Math.max(4, Math.min(34, (tw / Math.max(1, ...Object.values(groupsBy).map((x) => x.length))) * 0.56)).toFixed(1) + 'px">' + track + "</div>" + winHtml + "</div>";
   }
   // the strip runs in trade order, so its axis says so: the first trade's day on the left, the latest on the right
   const firstT = sells.length ? Math.min(...sells.map((t) => toMs(t.time))) : t0;
@@ -1834,12 +1832,11 @@ function renderActivity() {
   const partial = st && isNum(st.trades) && st.trades > shown && ui.tab !== "log";
   // the count as a glyph and a meter: "100/144" when the track holds only the latest trades
   const stats = st ? '<span title="' + (partial ? "The track shows the latest " + shown + " of the period's " + st.trades + " trades" : "Trades in this period") + '">' +
-    (partial ? "latest <b>" + esc(fmtNum(shown, 0, 0)) + "</b> of " + esc(fmtNum(st.trades, 0, 0)) + " trades"
+    (partial ? '<i class="wd">Bars:</i>latest <b>' + esc(fmtNum(shown, 0, 0)) + "</b> of " + esc(fmtNum(st.trades, 0, 0)) + " trades"
       : "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades") + "</span>" : "";
   if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
   // r19: two keys, each a bar and its arrow; the bar's length (dollars) is told by every bar's tooltip
-  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>" +
-    '<span class="sz" title="One bar per closed trade, oldest to newest; a longer bar is more dollars"><i class="k scale"><i></i><i></i><i></i></i>$ size</span>';
+  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>";
   setHtml($("act-key"), key);
   let html = "", total = 0;
   if (ui.tab === "log") {

@@ -39,7 +39,7 @@ const BACK_DIR = new THREE.Vector3(0.75, 0.42, -0.52).normalize();
 const RIGS = {
   // make_icons KEY_DIR / KEY_DIR_LIGHT, Blender (x, y, z) -> three.js (x, z, -y); amb = FLAT + WORLD, sun = SUN / pi
   dark: { key: new THREE.Vector3(-0.30, 0.43, 0.85).normalize(), amb: 0.42, sun: 2.0 / Math.PI, rim: 0.3 },
-  light: { key: new THREE.Vector3(-0.25, 0.83, 0.50).normalize(), amb: 0.86 + 0.06, sun: 0.36 / Math.PI, rim: 0 },
+  light: { key: new THREE.Vector3(-0.25, 0.83, 0.50).normalize(), amb: 0.76, sun: 1.1 / Math.PI, rim: 0.22 },
 };
 const PALETTES = {
   dark: {
@@ -57,10 +57,10 @@ const PALETTES = {
     // r20: the slab's walls fall off further and every outline is one step darker, so the white plinth keeps its
     // edge on the mint card; the hold tower is a cooler grey with a little more satin, less chalk
     slab: '#f6f8f8', tower: '#b3c0c6', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.1, glassTop: 0.1, glassEdge: '#d0544c',
-    rim: '#ffffff', edge: '#7b898c', edgeA: 1, slabEdgeA: 1, hull: '#7b898c', lineA: 1, linePx: 1.45, topLift: 0.1, sideTint: '#97a7b0',
-    win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
-    fres: 0.42, spec: 0.28, fall: 0.14, pool: 0.03, contactAO: 0.78, groove: 0.0, slabFall: 0.58, refl: 0.08, reflFade: 3,
-    contact: 0.5, ground: 0.6, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
+    rim: '#ffffff', edge: '#ffffff', edgeA: 0.5, slabEdgeA: 0, hull: '#a9b6b9', lineA: 0, linePx: 0.6, topLift: 0.08, sideTint: '#97a7b0',
+    win: '#2f8a62', warm: '#ffe2c4', soft: 0.42,
+    fres: 0.5, spec: 0.2, fall: 0.2, pool: 0.03, contactAO: 0.34, groove: 0.1, slabFall: 0.24, refl: 0.16, reflFade: 2.4,
+    contact: 0.2, ground: 0.34, ao: 0.16, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -534,7 +534,7 @@ void main() {
 
 /** The canvas's pixel ratio: the screen's own up to 3x (a phone's canvas is small), capped at 2x once it is large. */
 function canvasDpr(w, h) {
-  const d = window.devicePixelRatio || 1;
+  const d = Math.max(2, window.devicePixelRatio || 1); // a 1x screen draws at 2x and scales down: clean edges on the round plinth
   return w * h * d * d <= 2.6e6 ? Math.min(3, d) : Math.min(2, d);
 }
 
@@ -642,7 +642,7 @@ class GLTowers extends Core {
       ? shadowPlane(D * 1.5, blurTexture(0.6, 0.66, 0.3, 0.08), pal.ground, -1)
       : shadowPlane(D * 1.7, blurTexture(0.66, 0.62, 0.31, 0.09), pal.ground, -1);
     // a tight contact shadow right under the slab's edge, so the slab sits on the ground instead of hovering
-    const cs = shadowPlane(D * 1.12, blurTexture(0.9, 0.9, 0.45, 0.025), lightTheme ? 0.3 : 0.6, -1);
+    const cs = shadowPlane(D * 1.12, blurTexture(0.9, 0.9, 0.45, 0.025), lightTheme ? 0.16 : 0.6, -1);
     cs.position.set(0, -0.001, 0);
     root.add(cs);
     if (lightTheme) gs.rotation.z = BASE_YAW * DEG;
