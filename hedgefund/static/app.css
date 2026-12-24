@@ -898,22 +898,12 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 .ans-h .say { display: block; margin-top: 20px; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.3; color: var(--text); }
 .ans-h .say b { font-weight: 660; } .ans-h .nb { white-space: nowrap; }
 .ans-x { margin-top: 12px; font-size: 15px; font-weight: 500; color: var(--text-2); }
-.marks { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 26px; }
-.bm { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent); }
-.bm .bot { width: 34px; height: 34px; }
-.bm i { position: absolute; right: -7px; bottom: -7px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: var(--text-3); box-shadow: 0 0 0 3px var(--stage-lo); }
-.bm i svg { width: 16px; height: 16px; }
-.bm.down i { background: #cf4a40; } .bm.up i { background: #1b8f58; }
 .ans-o { position: relative; min-width: 0; }
 .ans-o canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
 .ans-o > .empty { height: 100%; justify-content: center; }
 .ans-o img[data-stand] { position: absolute; z-index: 2; max-width: none; pointer-events: none; filter: brightness(1.1) contrast(1.08) saturate(1.2); }
 .ans-o img[data-stand]:not(.placed) { visibility: hidden; }
 /* the line every column is measured from: unbroken, behind the columns, brighter than any rule on the page */
-.c-line { position: absolute; z-index: 0; height: 2px; border-radius: 1px; background: var(--hold-line); opacity: 0.85; }
-.c-tag { position: absolute; z-index: 3; translate: -100% -100%; font-size: 16px; font-weight: 560; line-height: 1; color: var(--text); white-space: nowrap; pointer-events: none; }
-.c-tag b { margin-left: 5px; font-weight: 700; }
-.c-zero { position: absolute; z-index: 3; translate: -100% -50%; font-size: 20px; font-weight: 680; line-height: 1; color: var(--text); }
 .c-g { display: contents; }
 /* one button covers a whole column, from its top to its label */
 .c-hit { position: absolute; z-index: 3; padding: 0; border: 0; border-radius: 22px; background: transparent; cursor: pointer; transition: background-color 0.18s, box-shadow 0.18s; }
@@ -925,8 +915,6 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 .c-fig small { margin-left: 1px; font-size: 0.56em; font-weight: 600; letter-spacing: 0; }
 .c-fig.down { color: var(--down); } .c-fig.up { color: var(--up); }
 /* a dimension line: exactly from the hold line to the robot's own top */
-.c-br { position: absolute; z-index: 4; width: 10px; border: 2px solid currentColor; border-left: 0; border-radius: 0 3px 3px 0; pointer-events: none; color: var(--text-3); }
-.c-br.down { color: var(--down); } .c-br.up { color: var(--up); } .c-br.flat { display: none; }
 .c-lab { position: absolute; z-index: 4; translate: -50% 0; display: flex; align-items: center; gap: 10px; height: 48px; white-space: nowrap; pointer-events: none; font-size: 18px; }
 .c-lab > b { font-weight: 620; letter-spacing: -0.01em; } .c-lab .s { display: none; }
 .c-lab .info { position: relative; margin-left: -3px; pointer-events: auto; }
@@ -980,7 +968,6 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .ans .ans-h, .ans.mid .ans-h, .ans:not(.mid) .ans-h { padding: 32px 36px 8px; }
   .ans-h .big, .ans-h .big.down, .ans-h .big.up { font-size: 92px; }
   .ans-h .say { margin-top: 14px; }
-  .marks { position: absolute; right: 36px; top: 44px; margin: 0; }
 }
 @media (max-width: 640px) {
   .ans { grid-template-rows: auto 480px; }
@@ -989,12 +976,9 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .ans-h .big.down, .ans-h .big.up { font-size: min(80px, calc(460px / var(--len, 5))); }
   .ans-h .say { margin-top: 12px; font-size: 19px; }
   .ans-x { margin-top: 8px; font-size: 14px; }
-  .marks { right: 26px; top: 34px; gap: 12px; }
-  .bm { width: 50px; height: 50px; border-radius: 15px; } .bm .bot { width: 28px; height: 28px; }
 }
 @media (max-width: 640px) { .ans-h.act-lead { padding: 24px 20px 6px; } .act-lead h2 { gap: 12px; } .act-lead .big { font-size: 60px; } .act-lead .say { font-size: 18px; } }
 /* narrow columns: the figure sits on its own rim, names shorten, the control goes under the name */
-.tight .c-tag, .tight .c-zero, .tight .c-br { display: none; }
 .tight .c-fig { translate: -50% -50%; font-size: 25px; }
 .tight .c-lab { flex-wrap: wrap; justify-content: center; align-content: flex-start; width: 104px; height: auto; gap: 6px 4px; font-size: 15px; line-height: 24px; }
 .tight .c-lab .l { display: none; } .tight .c-lab .s { display: block; }
@@ -1092,3 +1076,144 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 }
 .act-stats .wd { font-style: normal; }
 @media (max-width: 1360px) { #markets:not(.tight) .c-go { font-size: 14px; gap: 4px; } }
+
+/* ---------- r24: one loud number per page, the hero's; every section below opens with a sentence and lets its object speak ---------- */
+.ans, .ans.coins { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: clamp(620px, calc(100svh - 134px), 766px); }
+.ans .ans-h, .ans:not(.mid) .ans-h { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; padding: 32px 40px 0; }
+.ans-h h2, .act-lead h2 { display: flex; align-items: baseline; gap: 12px; margin-right: auto; }
+.ans-h .big, .ans-h .big.down, .ans-h .big.up, .act-lead .big { display: inline; margin: 0; font-size: 44px; font-weight: 640; letter-spacing: -0.035em; line-height: 1.1; }
+.act-lead .big small { font-size: 0.62em; }
+.ans-h .say, .act-lead .say { display: inline; margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.015em; line-height: 1.2; white-space: normal; }
+.ans-x { flex-basis: 100%; margin: 8px 0 0; font-size: 17px; color: var(--text-2); }
+.ans-h .seg button { height: 38px; padding: 0 18px; font-size: 16px; }
+
+/* strategies: three even columns on one numbered scale; each foot dissolves, because the scale goes on below it */
+.c-ax { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.c-ax i { position: absolute; height: 1px; background: color-mix(in srgb, var(--text) 11%, transparent); }
+.c-ax i.z { height: 2px; margin-top: -1px; border-radius: 1px; background: var(--hold-line); opacity: 0.9; }
+.c-ax span { position: absolute; translate: -100% -50%; font-size: 16px; font-weight: 540; line-height: 1; color: var(--text-2); }
+.c-ax i.z + span { font-weight: 680; color: var(--text); }
+#strategies .c-fig { translate: -50% -50%; font-size: 50px; }
+#strategies .c-lab { flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; height: auto; font-size: 21px; line-height: 28px; }
+.c-sub { margin-top: 14px; font-size: 17px; font-weight: 480; color: var(--text-2); }
+.c-act { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+#strategies .c-play { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 44px; margin: 0; padding: 0 18px 0 14px; border-radius: 22px; font-style: normal; font-size: 16px; font-weight: 620; letter-spacing: 0; color: #fff; background: color-mix(in srgb, var(--act) 82%, #000); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+#strategies .c-play svg { width: 15px; height: 15px; margin: 0; }
+#strategies .c-g.on .c-play { transform: none; background: var(--act); }
+.c-how { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font: inherit; font-size: 16px; font-weight: 540; line-height: 1; cursor: pointer; pointer-events: auto; transition: background-color 0.18s; }
+.c-how:hover { background: color-mix(in srgb, var(--text) 13%, transparent); }
+
+/* markets: struck coins on one floor, each coin's area the dollars the robots made or lost on it */
+.k-floor { position: absolute; left: 0; right: 0; top: var(--floor); bottom: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--text) 6%, transparent), transparent 62%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.k-floor::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: color-mix(in srgb, var(--text) 24%, transparent); }
+.k-coin { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; }
+.k-coin img { position: absolute; height: var(--h); width: auto; max-width: none; }
+.k-art { left: 0; bottom: -2px; transform: translateX(-50%) scale(var(--grow, 1)); transform-origin: 50% 100%; transition: translate 0.32s var(--ease), filter 0.2s, height 0.45s var(--ease); }
+.k-ref { left: 0; top: 0; transform: translateX(-50%) scaleY(-1); opacity: 0.34; -webkit-mask-image: linear-gradient(0deg, #000, transparent 24%); mask-image: linear-gradient(0deg, #000, transparent 24%); transition: height 0.45s var(--ease); }
+.k-sh { position: absolute; left: 0; top: 0; width: calc(var(--h) * 0.72); height: calc(var(--h) * 0.075); translate: -46% -50%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.85), transparent); }
+.k-any { position: absolute; display: grid; place-items: center; width: var(--h); height: var(--h); border-radius: 50%; font-size: calc(var(--h) * 0.24); color: var(--text); background: var(--raised); } .k-ref.k-any { display: none; }
+.c-g.on .k-art { translate: 0 -10px; filter: brightness(1.08); }
+.k-lab { position: absolute; z-index: 3; translate: -50% 0; display: grid; justify-items: center; gap: 8px; pointer-events: none; white-space: nowrap; line-height: 1; }
+.k-lab .m-id, #markets .k-lab .m-id { position: static; translate: none; display: grid; grid-template-columns: auto; justify-items: center; gap: 8px; }
+#markets .k-lab .m-id .n { font-size: 20px; font-weight: 620; }
+#markets .k-lab .c-fig { position: static; translate: none; font-size: 38px; font-weight: 680; }
+#markets .k-lab .key .c-fig, #markets .key .k-lab .c-fig { font-size: 50px; margin-top: -7px; }
+#markets .k-lab .c-go { display: inline-flex; height: auto; gap: 5px; padding: 0; font-size: 17px; font-weight: 480; color: var(--text-2); background: none; box-shadow: none; }
+.c-go svg { width: 16px; height: 16px; }
+#markets .c-g.on .k-lab .c-go { color: var(--text); }
+#markets .k-lab .c-fig:empty, #markets .k-lab .c-go:empty, #markets .k-lab .m-sp:empty { display: none; }
+#markets.prices .k-lab { justify-items: stretch; }
+#markets.prices .k-lab .m-id .v { justify-self: center; font-size: 32px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); }
+#markets.prices .k-lab .m-id .c { grid-column: auto; font-size: 18px; font-weight: 600; color: var(--text-2); } #markets.prices .m-id .c.up { color: var(--up); } #markets.prices .m-id .c.down { color: var(--down); }
+#markets.prices .k-lab .m-id .r, #markets.prices .k-lab .m-id > em { grid-column: auto; font-size: 15px; }
+#markets .k-lab .m-sp { position: relative; height: 62px; margin: 8px 8px 0 0; opacity: 1; }
+
+/* trades: the quiet last panel: no rings, no tinted rows, figures big enough to read at a glance */
+.ans-h.act-lead { padding: 32px 40px 4px; }
+.tl.ord .wr { display: none; }
+@media (min-width: 641px) {
+  .tl.ord .tl-row, .tl.ord .tl-axis { grid-template-columns: 52px minmax(0, 1fr) 104px; }
+  .tl.ord .tl-net .tn b { font-size: 26px; } .tl.ord .tl-net .tn span, .tl-key, .act-stats, .tl-ax.ord span, .tl.ord .tl-ann { font-size: 17px; }
+  .tl.ord .tl-ann b { font-size: 18px; } .act-h .seg button { height: 36px; padding: 0 16px; font-size: 16px; }
+  .act-stats { gap: 14px; } .act-stats > span { gap: 5px; }
+}
+.tl-coin { display: block; width: auto; height: 48px; } @media (max-width: 640px) { .tl-coin { height: 32px; } }
+.tl.ord .tl-row.lost { margin: 0; padding: 0; border-radius: 0; background: none; }
+
+/* hero: the robots sit closer under the answer, in rows big enough to read; the second tier of figures is legible */
+@media (min-width: 641px) {
+  .hero { padding-bottom: 8px; }
+  .h-verb { font-size: 24px; margin-top: 20px; } .h-verb .arw { width: 18px; height: 18px; }
+  .chips { max-width: none; --cols: 54px minmax(0, 1fr) 138px 92px 16px; margin-bottom: 26px; padding-bottom: 8px; }
+  .chip { height: 76px; font-size: 17px; } .chip .well, .chip .well .ico { width: 54px; height: 54px; }
+  .chip .cv { font-size: 20px; } .chip .cv small { font-size: 15px; } .chip .cv .arw { width: 12px; height: 12px; }
+  .chip-ax { height: 40px; } .chip-rule { top: 38px; } .chip-ax .sc { font-size: 14px; } .chip-ax .sc span { bottom: 6px; }
+  .chip + .chip::before { left: 70px; }
+  .o-tag .pl-n { font-size: 16px; } .o-tag .sw { width: 12px; height: 12px; } .o-tag .pl-v { font-size: 30px; } .o-tag .pc { font-size: 15px; } .o-tag .pc .arw { width: 11px; height: 11px; }
+  .o-gap { height: 40px; padding: 0 16px; font-size: 21px; }
+  .lg-row { font-size: 15px; } .lg i { width: 20px; } .st-bar .seg button { font-size: 14px; } .sc-ax, .sc-ends { font-size: 14px; }
+}
+@media (min-width: 641px) and (max-width: 1100px) { .ans, .ans.coins { height: 700px; } .chips { --cols: 46px minmax(0, 1fr) 100px 84px 14px; } .chip { font-size: 15px; } }
+@media (max-width: 640px) {
+  .ans, .ans.coins { height: auto; grid-template-rows: auto 470px; } .ans.coins { grid-template-rows: auto 318px; }
+  .ans .ans-h, .ans:not(.mid) .ans-h, .ans-h.act-lead { padding: 24px 20px 0; }
+  .ans-h h2, .act-lead h2 { gap: 9px; flex-wrap: wrap; }
+  .ans-h .big, .ans-h .big.down, .ans-h .big.up, .act-lead .big { font-size: 36px; } .ans-h .say, .act-lead .say { font-size: 20px; }
+  .ans-x { font-size: 15px; } .ans-h .seg { margin-top: 14px; } .ans-h .seg button { height: 40px; }
+  .c-ax span { font-size: 13px; }
+  #strategies .c-fig { font-size: 25px; } #strategies .c-lab { width: auto; font-size: 16px; line-height: 22px; } .c-sub { display: none; }
+  .c-act { flex-direction: column; gap: 4px; margin-top: 6px; } #strategies .c-play { height: 36px; padding: 0 12px 0 9px; gap: 5px; font-size: 14px; } #strategies .c-play svg { width: 12px; height: 12px; }
+  .c-how { height: 32px; padding: 0 8px; background: none; font-size: 14px; color: var(--text-2); }
+  .k-lab { gap: 6px; } #markets .k-lab .m-id { gap: 6px; } #markets .k-lab .m-id .n { font-size: 15px; }
+  #markets .k-lab .c-fig { font-size: 22px; } #markets .key .k-lab .c-fig { font-size: 27px; margin-top: -3px; } #markets .k-lab .c-go { font-size: 14px; gap: 2px; }
+  #markets.prices .k-lab .m-id .v { font-size: 17px; } #markets.prices .k-lab .m-id .c { font-size: 14px; } #markets.prices .k-lab .m-id > .src { display: none; } #markets .k-lab .m-sp { height: 44px; margin: 4px 6px 0; }
+  .act-stats { font-size: 14px; } .tl.ord .tl-net .tn span { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .c-g.on .k-art { translate: none; } }
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .k-sh { background: radial-gradient(closest-side, rgba(20, 40, 45, 0.6), transparent); }
+  :root:where(:not([data-theme="dark"])) .k-ref { opacity: 0.22; }
+}
+:root[data-theme="light"] .k-sh { background: radial-gradient(closest-side, rgba(20, 40, 45, 0.6), transparent); } :root[data-theme="light"] .k-ref { opacity: 0.22; }
+
+/* r24: the coins need less height than the columns, so no empty band sits over the small ones; figures share one row */
+.ans.coins { height: 652px; }
+#markets .key .k-lab .c-fig { margin-top: 0; }
+#markets .k-lab .c-fig { height: 46px; display: grid; align-items: center; }
+#strategies .c-play .wd { font-style: normal; } #strategies .c-play > span::first-letter { text-transform: uppercase; }
+@media (min-width: 641px) { .chips { --cols: 54px minmax(0, 1fr) 122px 88px 14px; } .chip { font-size: 16.5px; } }
+@media (max-width: 640px) {
+  .ans { grid-template-rows: auto 482px; } .ans.coins { height: auto; grid-template-rows: auto 246px; } .ans.coins:has(.prices) { grid-template-rows: auto 290px; }
+  #markets .k-lab .c-fig, #markets .key .k-lab .c-fig { height: 26px; margin: 0; }
+  #strategies .c-play .wd { display: none; } #strategies .c-play { height: 40px; padding: 0 16px 0 12px; font-size: 15px; }
+  .act-h .btn.icon-only { display: none; } .act-stats { font-size: 13px; }
+  /* the phone names its two lines above the chart; the robots' bars are read by their own figures, from the one Hold rule */
+  .lg-row { display: flex; gap: 14px; margin-left: auto; font-size: 13px; } .lg.g { display: none; } .st-bar .spacer { display: none; } .st-bar .play { margin-left: 6px; }
+  .chips .off { display: none; }
+  .o-tag .pc { font-size: 13px; } .o-tag .pl-n { font-size: 14px; } .o-tag .pl-v { font-size: 21px; } .o-gap { height: 30px; padding: 0 11px; font-size: 15px; }
+  .sc-ax, .sc-ends { font-size: 12px; } .chip-ax .sc { font-size: 13px; } .chip { font-size: 15px; } .chip .cv { font-size: 16px; }
+}
+/* r24: short and narrow windows: the hero keeps every line, the columns keep a readable scale, controls never touch */
+@media (min-width: 641px) {
+  .ans:not(.coins) { height: clamp(720px, calc(100svh - 134px), 766px); }
+}
+@media (min-width: 641px) and (max-height: 830px) {
+  .h-num { font-size: clamp(80px, 9vw, 118px); } .h-verb { font-size: 20px; margin-top: 14px; }
+  .chips { margin-bottom: 18px; padding-bottom: 4px; } .chip { height: 54px; } .chip .well, .chip .well .ico { width: 44px; height: 44px; } .chip-ax { height: 32px; } .chip-rule { top: 30px; }
+  .o-gap { height: 32px; font-size: 17px; padding: 0 12px; } .o-tag .pl-n { font-size: 14px; } .o-tag .pl-v { font-size: 24px; } .o-tag .pc { font-size: 13px; }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  .chips { --cols: 40px minmax(0, 1fr) 72px 76px 12px; } .chip { font-size: 15px; } .chip, .chip-ax, .chip-rule { column-gap: 9px; } .chip .well, .chip .well .ico { width: 40px; height: 40px; } .chip .cv { font-size: 17px; }
+  .chips .off { display: none; }
+  .ans.coins { height: 540px; }
+  #strategies .c-play .wd { display: none; } #strategies .c-play, .c-how { font-size: 15px; padding: 0 12px; }
+}
+/* r24: on a phone the plaques keep only the name and the money; each side's return reads off the chart's % scale below */
+@media (max-width: 640px) { .o-tag .pc { display: none; } .o-tag .pl-v { font-size: 23px; margin-top: 5px; } }
+/* r24: the longest status (Outage) and the scrolled verdict share a phone's top bar without pushing the theme button off it */
+@media (max-width: 640px) {
+  .topbar .wrap:has(.mini-verdict:not([hidden])) { gap: 6px; }
+  .topbar .wrap:has(.mini-verdict:not([hidden])) .spacer { flex: 1 1 0; min-width: 0; }
+  .topbar .mini-verdict { padding-inline: 10px; } .topbar .wrap:has(.mini-verdict:not([hidden])) :is(.mode, .paper-b) { padding-inline: 10px; }
+}
+@media (max-width: 380px) { .topbar .wrap:has(.mini-verdict:not([hidden])) .mode .tick { display: none !important; } }

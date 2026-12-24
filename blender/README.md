@@ -148,3 +148,12 @@ Motion strips for critics: `python blender/strip.py --all` writes `cook/compare/
 
 Render cost note: Cycles' OpenImageDenoise at HIGH quality is most of a 256 px frame here (profiled: 16 samples
 HIGH 8 s vs 1 s undenoised); animation frames use BALANCED denoise, stills keep HIGH.
+
+## Market coins
+
+`make_coins.py` renders the four struck-metal coins of the Markets panel to
+`hedgefund/static/assets/coins/<name>.webp` (one still each, both themes use it):
+
+```bash
+blender -b --factory-startup -P blender/make_coins.py -- --size 740 --samples 64 --device CPU
+```

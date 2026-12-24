@@ -282,6 +282,8 @@ class PageAndJsonTests(ServerTestCase):
         for icon in icons:
             if icon.suffix in (".webp", ".png"):
                 expected["/static/assets/icons/" + icon.name] = "image/" + icon.suffix[1:]
+        for symbol in ("btc", "eth", "sol", "gold"):
+            expected["/static/assets/coins/%s.webp" % symbol] = "image/webp"
         for path, content_type in expected.items():
             status, headers, body = self.request("GET", path)
             self.assertEqual(status, 200, path)

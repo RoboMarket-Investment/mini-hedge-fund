@@ -93,15 +93,20 @@
   </section>
 
   <section class="sec" id="strat" aria-labelledby="strat-h" data-shot="strategies">
-    <div class="ans mid">
-      <div class="ans-h"><h2 id="strat-h">Strategies</h2><div class="ans-x marks" id="strat-x" aria-hidden="true"></div></div>
+    <div class="ans">
+      <div class="ans-h"><h2 id="strat-h">Strategies</h2><p class="ans-x" id="strat-x"></p></div>
       <div class="ans-o" id="strategies"></div>
     </div>
   </section>
 
   <section class="sec" id="mkt" aria-labelledby="mkt-h" data-shot="markets">
-    <div class="ans top">
-      <div class="ans-h"><h2 id="mkt-h">Markets</h2><div class="ans-x" id="mkt-x"></div></div>
+    <div class="ans coins">
+      <div class="ans-h"><h2 id="mkt-h">Markets</h2>
+        <div class="seg" role="group" aria-label="Markets view" id="mkt-tabs">
+          <button type="button" data-view="results" aria-pressed="true" title="What the robots made or lost on each market">Results</button>
+          <button type="button" data-view="prices" aria-pressed="false" title="Each market's price and its last 24 hours">Prices</button>
+        </div>
+        <p class="ans-x" id="mkt-x"></p></div>
       <div class="ans-o" id="markets"></div>
     </div>
   </section>

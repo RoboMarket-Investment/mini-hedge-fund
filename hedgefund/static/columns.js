@@ -1,6 +1,6 @@
-// The clay columns of the Strategies and Markets sections, in the hero's material language. Every height is a
+// The columns of the Strategies section, in the hero's material language. Every height is a
 // number passed in; HTML labels and Blender stills sit at the same projected pixels. One offscreen WebGL renderer
-// draws both sections and each result is copied to that section's own 2D canvas, so nothing renders while nothing
+// draws them and the result is copied to the section's own 2D canvas, so nothing renders while nothing
 // changes. Without WebGL the same boxes are drawn as flat faces on that 2D canvas.
 import * as THREE from './vendor/three.module.min.js';
 
@@ -74,7 +74,9 @@ function rim() {
 
 const VS = `uniform float uH,uS;varying vec3 vN,vW,vL;
 void main(){vec3 p=position;if(p.y>.5)p.y+=uH-1.;p.y*=uS;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vL=p;vN=normalize(normal);gl_Position=projectionMatrix*viewMatrix*w;}`;
-const FS = `varying vec3 vN,vW,vL;uniform vec3 uAlb,uKey,uView,uRight;uniform float uAmb,uSun,uLift,uFall,uSoft,uLo,uHi,uCut,uCutW,uGlow;
+const FS = `varying vec3 vN,vW,vL;uniform vec3 uAlb,uKey,uView,uRight;uniform float uAmb,uSun,uLift,uFall,uSoft,uLo,uHi,uFade,uGlow,uHot;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h21(vec2(i,7.)),h21(vec2(i+1.,7.)),f);}
 vec3 enc(vec3 c){c=max(c,0.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
 void main(){
   vec3 n=normalize(vN);float side=1.-abs(n.y);
@@ -84,22 +86,24 @@ void main(){
   vec3 tg=normalize(cross(vec3(0.,1.,0.),n+vec3(1e-4)));
   float s=dot(vL.xz,tg.xz)/.5;
   c+=uAlb*uSoft*exp(-pow((s+.2)/.34,2.))*fall*step(.9,side)*max(nd,.3);
+  // brushed metal: fine vertical grain, and a warm lamp pooled near the top of the lit face that falls away down it
+  float wall=step(.9,side),y=vW.y;
+  c*=1.+wall*(.05*(vn(s*46.)-.5)+.07*(vn(s*190.+3.)-.5))+.06*(h21(floor(vec2(s*210.,y*150.)))-.5);
+  float top=uHi-y;
+  c+=(uAlb*.75+.25)*vec3(1.,.9,.74)*uHot*wall*max(nd,.12)*exp(-pow((s+.12)/.5,2.)-pow((top-.5)/1.,2.));
   float m=max(abs(n.x),max(abs(n.y),abs(n.z)));
   c+=.28*uAlb*smoothstep(.03,.3,1.-m)*smoothstep(.1,.4,n.y);
   c*=1.+uGlow;
   float a=1.;
-  if(uCutW>0.){
-    float d=abs(vW.y-uCut-.05*sin(dot(vW,uRight)*20.1))-uCutW;
-    a=smoothstep(-fwidth(d)*.5,fwidth(d)*.5,d);
-  }
+  if(uFade>0.)a=smoothstep(uLo+uFade*.4,uLo+uFade*1.15,vW.y);
   gl_FragColor=vec4(enc(c),a);
 }`;
 const GLASS_FS = `varying vec3 vN,vW,vL;uniform vec3 uCol,uView;uniform float uA,uLo,uHi;
 void main(){float f=pow(1.-abs(dot(normalize(vN),uView)),1.6);float t=clamp((vW.y-uLo)/max(uHi-uLo,.01),0.,1.);
 gl_FragColor=vec4(uCol,uA*(.5+1.1*f+.5*t));}`;
 const RIG = {
-  dark: { amb: 0.42, sun: 0.66, lift: 0.2, fall: 0.4, soft: 0.3, key: [-0.3, 0.43, 0.85] },
-  light: { amb: 0.74, sun: 0.42, lift: 0.04, fall: 0.18, soft: 0.34, key: [-0.25, 0.83, 0.5] },
+  dark: { amb: 0.42, sun: 0.66, lift: 0.2, fall: 0.4, soft: 0.3, hot: 0.5, key: [-0.3, 0.43, 0.85] },
+  light: { amb: 0.74, sun: 0.42, lift: 0.04, fall: 0.3, soft: 0.3, hot: 0.34, key: [-0.25, 0.83, 0.5] },
 };
 const U = (value) => ({ value });
 const flatColor = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
@@ -127,7 +131,7 @@ function mesh(kind, k) {
     let mat;
     if (kind === 'clay') mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, uniforms: {
       uH: U(1), uS: U(1), uAlb: U(new THREE.Color()), uKey: U(new THREE.Vector3()), uView: U(new THREE.Vector3(...VIEW)), uRight: U(new THREE.Vector3(...RIGHT)),
-      uAmb: U(0), uSun: U(0), uLift: U(0), uFall: U(0), uSoft: U(0), uLo: U(0), uHi: U(1), uCut: U(0), uCutW: U(0), uGlow: U(0) } });
+      uAmb: U(0), uSun: U(0), uLift: U(0), uFall: U(0), uSoft: U(0), uLo: U(0), uHi: U(1), uFade: U(0), uGlow: U(0), uHot: U(0) } });
     else if (kind === 'glass') mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: GLASS_FS, transparent: true, depthWrite: false, uniforms: {
       uH: U(1), uS: U(1), uCol: U(new THREE.Color()), uView: U(new THREE.Vector3(...VIEW)), uA: U(0), uLo: U(0), uHi: U(1) } });
     else mat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
@@ -148,7 +152,7 @@ function setHeight(m, h, bevel) {
 
 /**
  * Draw one section. spec: { w, h, ppu, ox, oy, light, items }. World origin lands at pixel (ox, oy). Items:
- *   { kind: 'clay', x, lo, hi, color, size, bevel, glow, fall, cut }  a solid from height lo to hi (cut: an axis break there)
+ *   { kind: 'clay', x, lo, hi, color, size, bevel, glow, fall, fade }  a solid from height lo to hi (fade: its foot dissolves over this height)
  *   { kind: 'glass', x, lo, hi, color, alpha }                         an empty volume with one crisp rim at its top
  *   { kind: 'shadow', x, y, alpha }                                    a contact shadow on the floor
  * x is in pixels from the origin; heights are in pixels, up is positive.
@@ -182,7 +186,7 @@ export function drawColumns(canvas, spec) {
       u.uAlb.value.set(it.color); u.uKey.value.set(...rig.key).normalize();
       u.uAmb.value = rig.amb; u.uSun.value = rig.sun; u.uLift.value = rig.lift; u.uSoft.value = rig.soft;
       u.uFall.value = it.fall == null ? rig.fall : it.fall; u.uLo.value = it.lo * unit; u.uHi.value = it.hi * unit;
-      u.uGlow.value = it.glow || 0; u.uCut.value = (it.cut || 0) * unit; u.uCutW.value = it.cut == null ? 0 : 0.034;
+      u.uGlow.value = it.glow || 0; u.uFade.value = (it.fade || 0) * unit; u.uHot.value = rig.hot;
     } else if (it.kind === 'glass' && it.hi - it.lo > 0.5) {
       for (const back of [true, false]) {
         const m = mesh('glass', used.glass++), u = m.material.uniforms;
@@ -243,15 +247,16 @@ function flat(g, spec) {
       }
     } else {
       const lit = 1 + (it.glow || 0);
-      face([[x - hw, top], [x, top + hd], [x, lo + hd], [x - hw, lo]], tone(it.color, 0.86 * lit));
-      face([[x + hw, top], [x, top + hd], [x, lo + hd], [x + hw, lo]], tone(it.color, 0.62 * lit));
+      // the foot dissolves here too: the wall colours run to clear over the fade
+      const wall = (k) => {
+        if (!it.fade) return tone(it.color, k * lit);
+        const gr = g.createLinearGradient(0, lo - it.fade, 0, lo), t = tone(it.color, k * lit);
+        gr.addColorStop(0, t); gr.addColorStop(1, t.replace('rgb(', 'rgba(').replace(')', ',0)'));
+        return gr;
+      };
+      face([[x - hw, top], [x, top + hd], [x, lo + hd], [x - hw, lo]], wall(0.86));
+      face([[x + hw, top], [x, top + hd], [x, lo + hd], [x + hw, lo]], wall(0.62));
       face(cap, tone(it.color, 1.08 * lit));
-      if (it.cut != null) {
-        const y = spec.oy - it.cut, n = 40;
-        g.globalCompositeOperation = 'destination-out'; g.lineWidth = 6; g.beginPath();
-        for (let i = 0; i <= n; i++) { const t = i / n, px = x - hw + 2 * hw * t, py = y + hd * (1 - Math.abs(2 * t - 1)) + 5 * Math.sin(t * 25); if (i) g.lineTo(px, py); else g.moveTo(px, py); }
-        g.stroke();
-      }
     }
     g.restore();
   }

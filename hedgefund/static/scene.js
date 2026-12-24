@@ -45,10 +45,10 @@ const PALETTES = {
   dark: {
     // R09: the fund tower in the one teal, hold in porcelain clay, the plinth a dark graphite slab so the towers stay
     // the subject; rim lines on key-facing bevels; the gap in a coral glass with a frosted top (hold's level)
-    slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.05, glassTop: 0.08, glassEdge: '#ff8a76',
+    slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.2, glassTop: 0.2, glassEdge: '#ff8a76',
     rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
-    win: '#35c48d', warm: '#ffc58f', ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
-    near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.2, reflFade: 2.2,
+    win: '#35c48d', warm: '#ffc58f', hot: 0.5, ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
+    near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.34, reflFade: 1.7,
     contact: 0.36, ground: 0.42, ao: 0.32, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
   light: {
@@ -56,11 +56,11 @@ const PALETTES = {
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
     // r20: the slab's walls fall off further and every outline is one step darker, so the white plinth keeps its
     // edge on the mint card; the hold tower is a cooler grey with a little more satin, less chalk
-    slab: '#f6f8f8', tower: '#b3c0c6', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.1, glassTop: 0.1, glassEdge: '#d0544c',
+    slab: '#d9e2e4', tower: '#9fb0b9', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.24, glassTop: 0.2, glassEdge: '#d0544c',
     rim: '#ffffff', edge: '#ffffff', edgeA: 0.5, slabEdgeA: 0, hull: '#a9b6b9', lineA: 0, linePx: 0.6, topLift: 0.08, sideTint: '#97a7b0',
-    win: '#2f8a62', warm: '#ffe2c4', soft: 0.42,
-    fres: 0.5, spec: 0.2, fall: 0.2, pool: 0.03, contactAO: 0.34, groove: 0.1, slabFall: 0.24, refl: 0.16, reflFade: 2.4,
-    contact: 0.2, ground: 0.34, ao: 0.16, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
+    win: '#2f8a62', warm: '#ffe2c4', soft: 0.36, hot: 0.34,
+    fres: 0.5, spec: 0.2, fall: 0.34, pool: 0.08, contactAO: 0.55, groove: 0.2, slabFall: 0.34, refl: 0.3, reflFade: 1.9,
+    contact: 0.34, ground: 0.46, ao: 0.24, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -211,10 +211,13 @@ const FS = `
 uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey; uniform vec3 uSideTint; uniform vec3 uView; uniform vec3 uBack; uniform vec3 uWarm; uniform vec3 uAmbCol; uniform vec3 uKeyCol;
 uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR, uTopLift, uSideK, uTopY, uFall, uFres, uSpec, uPool, uContact, uGroove, uNear;
 uniform vec3 uKeyPos; uniform vec3 uSplitAlb; uniform float uSplit; uniform vec2 uCenter; uniform float uSoft;
+uniform float uHot;
 uniform vec4 uTw[2];   // per tower: x, z, height above the slab top, footprint half-size
 varying vec3 vN; varying vec3 vW;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 float sdRound(vec2 p, float a, float r) { vec2 q = abs(p) - vec2(a - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h21(vec2(i, 7.0)), h21(vec2(i + 1.0, 7.0)), f); }
 // 1 where tower t blocks the key: march up the ray toward the key and test the footprint at each height
 float towerShadow(vec2 p, vec4 t) {
   vec2 L = uKey.xz / uKey.y;
@@ -279,6 +282,10 @@ void main() {
     float s = dot(vW.xz - uCenter, tg.xz) / 0.5;
     float band = exp(-pow((s + 0.3) / 0.3, 2.0)) * smoothstep(0.1, 1.0, fall) * max(dot(n, uKey), 0.25);
     col += uKeyCol * uSoft * band * alb;
+    // brushed metal: fine vertical grain, and a warm lamp pooled near the top of the lit face that falls away down it
+    col *= 1.0 + 0.05 * (vn(s * 46.0) - 0.5) + 0.07 * (vn(s * 190.0 + 3.0) - 0.5) + 0.06 * (h21(floor(vec2(s * 210.0, vW.y * 150.0))) - 0.5);
+    float dn = uTopY - vW.y;
+    col += (alb * 0.75 + 0.25) * uWarm * uHot * max(dot(n, uKey), 0.12) * exp(-pow((s + 0.12) / 0.5, 2.0) - pow((dn - 0.5) / 1.0, 2.0));
   }
   // satin: a soft key highlight on the lit faces
   vec3 H = normalize(uKey + uView);
@@ -378,7 +385,7 @@ function clay(hex, pal, rim, extra = {}) {
       uKeyPos: { value: new THREE.Vector3(-3.2, 6.0, 4.4) }, uNear: { value: pal.near || 0 },
       uAmbCol: { value: new THREE.Color(pal.ambCol || '#ffffff') }, uKeyCol: { value: new THREE.Color(pal.keyCol || '#ffffff') },
       uCut: { value: 1e3 }, uStretch: { value: 0 },
-      uSplit: { value: 1e3 }, uSplitAlb: { value: new THREE.Color(pal.win || '#ffffff') }, uCenter: { value: new THREE.Vector2() }, uSoft: { value: 0 },
+      uSplit: { value: 1e3 }, uSplitAlb: { value: new THREE.Color(pal.win || '#ffffff') }, uCenter: { value: new THREE.Vector2() }, uSoft: { value: 0 }, uHot: { value: 0 },
       ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
     },
   });
@@ -664,7 +671,7 @@ class GLTowers extends Core {
       // a faint contact darkening hugging the base (the rig's sky occlusion); the key's cast shadow is in the slab shader
       const contact = shadowPlane(TW * 1.5, blurTexture(0.68, 0.68, 0.14, 0.05), pal.contact, 1);
       contact.position.y = 0.003;
-      const walls = { uFloor: SLAB_T, uFall: pal.fall, uFres: pal.fres * (id === 'fund' ? 0.35 : 1), uCenter: new THREE.Vector2(p.x, p.z), uSoft: pal.soft || 0 };
+      const walls = { uFloor: SLAB_T, uFall: pal.fall, uFres: pal.fres * (id === 'fund' ? 0.35 : 1), uCenter: new THREE.Vector2(p.x, p.z), uSoft: pal.soft || 0, uHot: pal.hot || 0 };
       const own = id === 'fund' ? pal.fund : pal.tower;
       const tint = id === 'fund' && pal.fundAmb ? { uAmbCol: new THREE.Color(pal.fundAmb) } : {};
       // one mesh: a rounded block TOWER_H0 tall with a bevelled top; its lower bevel sits under the slab top, hidden
@@ -759,7 +766,7 @@ class GLTowers extends Core {
       G.g.visible = leader === 'hold' && gh > 0.004;
       if (G.g.visible) {
         G.back.scale.y = G.front.scale.y = gh;
-        G.g.position.y = tops.fund;
+        G.g.position.y = tops.fund + 0.006; // clear of the tower's own top, so the two faces never fight
         for (const m of G.mats) m.uniforms.uY1.value = tops.hold;
         for (const l of G.lines.children) l.position.y = l.name === 'bottom' ? 0.002 : gh;
       }
