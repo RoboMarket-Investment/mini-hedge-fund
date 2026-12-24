@@ -45,7 +45,7 @@ const PALETTES = {
   dark: {
     // R09: the fund tower in the one teal, hold in porcelain clay, the plinth a dark graphite slab so the towers stay
     // the subject; rim lines on key-facing bevels; the gap in a coral glass with a frosted top (hold's level)
-    slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.16, glassTop: 0.74, glassEdge: '#ffd9cf',
+    slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.05, glassTop: 0.08, glassEdge: '#ff8a76',
     rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
     win: '#35c48d', warm: '#ffc58f', ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
     near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.2, reflFade: 2.2,
@@ -56,11 +56,11 @@ const PALETTES = {
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
     // r20: the slab's walls fall off further and every outline is one step darker, so the white plinth keeps its
     // edge on the mint card; the hold tower is a cooler grey with a little more satin, less chalk
-    slab: '#f6f8f8', tower: '#b3c0c6', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.3, glassTop: 0.82, glassEdge: '#d0544c',
+    slab: '#f6f8f8', tower: '#b3c0c6', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.1, glassTop: 0.1, glassEdge: '#d0544c',
     rim: '#ffffff', edge: '#7b898c', edgeA: 1, slabEdgeA: 1, hull: '#7b898c', lineA: 1, linePx: 1.45, topLift: 0.1, sideTint: '#97a7b0',
     win: '#2f8a62', warm: '#ffe2c4', soft: 0.12,
-    fres: 0.42, spec: 0.28, fall: 0.14, pool: 0.03, contactAO: 0.5, groove: 0.0, slabFall: 0.4, refl: 0.08, reflFade: 3,
-    contact: 0.3, ground: 0.42, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
+    fres: 0.42, spec: 0.28, fall: 0.14, pool: 0.03, contactAO: 0.78, groove: 0.0, slabFall: 0.58, refl: 0.08, reflFade: 3,
+    contact: 0.5, ground: 0.6, ao: 0.2, capBv: CAP_BV_D * 0.45, slabBv: SLAB_BV_D * 0.45,
   },
 };
 /** Face tones of an albedo under a rig (top, lit +Z, shaded +X), sRGB hex: the SVG fallback's flat faces. */
@@ -342,13 +342,15 @@ void main() {
   vec3 n = normalize(vN);
   float fr = pow(1.0 - abs(dot(n, uView)), 1.6);
   float e;
-  float a = uA * mix(1.0, 0.55, uBack) + 0.42 * fr;
-  // the top face (hold's level) is frosted: it scatters, so the fund's own top shows through only as a soft shape
+  float a = uA * mix(1.0, 0.55, uBack) + 0.16 * fr;
+  // r21: the gap is an empty volume, not a lid: the top face (hold's level) is clear glass with a crisp rim, so the
+  // fund's own teal top reads below it and the missing value is seen as missing
   if (n.y > 0.9) { e = 1.0 - smoothstep(0.0, 0.03, -sdRound(vL.xz, uHalf, uR)); a = uTopA; }
   else {
-    // the wall's top edge (hold's level) and its rounded vertical corners catch the light, as a glass prism's do
+    // the wall's top edge (hold's level) is a solid rim; the rounded vertical corners are dashed, a measuring mark
     float corner = smoothstep(uHalf - uR * 0.9, uHalf - uR * 0.15, min(abs(vL.x), abs(vL.z)));
-    e = max(1.0 - smoothstep(0.0, 0.016, uY1 - vW.y), 0.45 * corner) * (1.0 - uBack);
+    float dash = step(0.45, fract((uY1 - vW.y) * 22.0));
+    e = max(1.0 - smoothstep(0.0, 0.014, uY1 - vW.y), 0.8 * corner * dash) * (1.0 - uBack);
   }
   vec3 c = mix(uCol, uEdgeCol, clamp(0.3 * fr + e, 0.0, 1.0));
   gl_FragColor = vec4(enc(c), clamp(a + 0.7 * e, 0.0, 0.96));

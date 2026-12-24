@@ -1182,6 +1182,8 @@ const INFO_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="t
 const SWAP_SVG = '<svg class="gl" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 4.5h8M8.2 2.2l2.3 2.3-2.3 2.3M11.5 9.5h-8M5.8 7.2L3.5 9.5l2.3 2.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** A drag grip: two chevrons pointing back and forth in time. */
 const GRIP_SVG = '<svg class="grip" viewBox="0 0 18 10" aria-hidden="true"><path d="M6 1.5L2.5 5 6 8.5M12 1.5L15.5 5 12 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** A bar falling below a line: a robot's worst trade. */
+const WORST_SVG = '<svg class="gl wst" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3.2h14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.5"/><rect x="1.6" y="3.2" width="3" height="3.6" rx="1" fill="currentColor" opacity="0.45"/><rect x="6.5" y="3.2" width="3" height="5.6" rx="1" fill="currentColor" opacity="0.45"/><rect x="11.4" y="3.2" width="3" height="11.4" rx="1.1" fill="currentColor"/></svg>';
 /** A small robot head: what the robots realized on a market. */
 const BOT_SVG = '<svg class="gl bot" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6v2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="1.6" r="1.2" fill="currentColor"/><rect x="2.6" y="4.4" width="10.8" height="8.6" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="8.5" r="1.25" fill="currentColor"/><circle cx="10" cy="8.5" r="1.25" fill="currentColor"/></svg>';
 function renderStrategies() {
@@ -1206,7 +1208,7 @@ function renderStrategies() {
   const ids = rows.map((x) => x.s.id).join(",");
   if (box._ids !== ids) {
     box.innerHTML = rows.map(({ s }) => '<article class="card strat lift" id="strat-' + esc(s.id) + '" data-sid="' + esc(s.id) + '" aria-label="' + esc(plainName(s)) + '">' +
-      '<div class="strat-top"></div><div class="tile well" data-glyph="' + esc(plainName(s)) + '">' + icon(STRAT_ICONS[s.id] || "hold", 160, ' data-fit="0.82"') + '</div><div class="strat-main"></div><div class="strat-foot"></div>' +
+      '<div class="strat-top"></div><div class="tile well stage-ico" data-glyph="' + esc(plainName(s)) + '">' + icon(STRAT_ICONS[s.id] || "hold", 200, ' data-fit="0.9"') + '</div><div class="strat-main"></div><div class="strat-foot"></div>' +
       '<div class="pop" popover id="pop-' + esc(s.id) + '"></div></article>').join("") ||
       '<div class="card empty">' + icon("empty", 84) + "<span>No strategies yet</span></div>";
     box._ids = ids;
@@ -1224,11 +1226,20 @@ function renderStrategies() {
     const tradesN = isNum(trades) ? trades : null;
     // r20: one grouped strip of three facts, each a small picture beside its figure: a won ring, the trade count's
     // arrows, a fill gauge for the money in the market now
+    const worstHtml = (list, expo) => {
+      const w = list.reduce((m, t) => (m && m.realized_pnl <= t.realized_pnl ? m : t), null);
+      const expoNote = fmtNum(expo, 0, 0) + "% of its money is in the market now";
+      if (!w || w.realized_pnl >= 0) return '<span class="mm" title="' + esc(expoNote) + '">' + gauge(expo) + '<span class="mt"><b>' + esc(fmtNum(expo, 0, 0)) + "%</b><span>invested</span></span></span>";
+      return '<span class="mm worst" title="' + esc("Its worst closed trade: " + coinName(w.symbol) + ", " + fullTime(w.time) + ", " + money(w.realized_pnl, { sign: true }) + ". " + expoNote) + '">' + WORST_SVG +
+        '<span class="mt"><b class="down">' + esc(money(w.realized_pnl, { sign: true, dp: 0 })) + "</b><span>worst, " + esc(coinName(w.symbol)) + "</span></span></span>";
+    };
     const gauge = (p) => '<i class="mg" aria-hidden="true"><i style="height:' + Math.max(0, Math.min(100, p)).toFixed(0) + '%"></i></i>';
     const meta = [
       '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '">' + (isNum(winRate) ? winRing(winRate) : "") + '<span class="mt"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b><span>won</span></span></span>",
       '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period") + '">' + SWAP_SVG + '<span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span></span>",
-      '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now, the rest is cash") + '">' + gauge(exposure) + '<span class="mt"><b>' + esc(fmtNum(exposure, 0, 0)) + "%</b><span>invested</span></span></span>",
+      // r21: the third fact is the robot's worst closed trade (a figure that explains the gap); "0% invested" was
+      // usually zero and read as filler. Money in the market now stays in the popover and the title.
+      worstHtml(closed, exposure),
     ].join("");
     const head = '<h3>' + esc(plainName(s)) + '</h3><button type="button" class="info" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works" title="How it works">' + INFO_SVG + "</button>" +
       '<button type="button" class="solo-btn" data-solo="' + esc(s.id) + '" title="Race it alone against buy-and-hold" aria-label="Show ' + esc(plainName(s)) + ' alone in the race"' + (isNum(ret) ? "" : " disabled") + ">" + PLAY_SVG + "<span>Race vs hold</span></button>";
@@ -1638,8 +1649,12 @@ function timeline(kind) {
   }
   const all = Object.values(groupsBy).flat();
   const maxPnl = Math.max(1, ...all.map((g) => Math.abs(g.pnl)));
-  const H = narrowQuery.matches ? 15 : 23;
-  const stemH = (v) => Math.round(5 + H * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
+  // r21: a linear dollar scale (the sqrt scale made every bar look alike): a $5 trade is a stub, the worst a long bar
+  const H = narrowQuery.matches ? 19 : 26;
+  const stemH = (v) => Math.round(4 + H * Math.min(1, Math.abs(v) / maxPnl));
+  // the two results worth naming, across every row: the biggest loss and the biggest win, labelled at their bars
+  const worstG = all.filter((g) => g.pnl < 0).sort((a, b) => a.pnl - b.pnl)[0] || null;
+  const bestG = all.filter((g) => g.pnl > 0).sort((a, b) => b.pnl - a.pnl)[0] || null;
   let rows = "";
   for (const sym of syms) {
     const closed = sells.filter((t) => t.symbol === sym);
@@ -1654,14 +1669,21 @@ function timeline(kind) {
       const label = one ? "Sold " + coinName(sym) + ", " + fullTime(g.items[0].time) + ", " + money(g.pnl, { sign: true })
         : g.items.length + " sells in " + coinName(sym) + " around " + fullTime(mid) + ", " + money(g.pnl, { sign: true }) + " realized";
       const data = one ? ' data-i="' + list.indexOf(g.items[0]) + '"' : ' data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '"';
-      track += '<button type="button" class="tl-m stem ' + res + '" style="left:' + (((i + 0.5) / n) * 100).toFixed(3) + "%;--h:" + h + 'px" data-t="' + Math.round(mid) + '"' + data + ' aria-label="' + esc(label) + '"></button>';
+      const lx = ((i + 0.5) / n) * 100, star = g === worstG || g === bestG;
+      track += '<button type="button" class="tl-m stem ' + res + (star ? " star" : "") + '" style="left:' + lx.toFixed(3) + "%;--h:" + h + 'px" data-t="' + Math.round(mid) + '"' + data + ' aria-label="' + esc(label) + '"></button>';
+      // the tag goes on the side whose neighbour bar (same side of the line) is shorter, so it never covers a bar
+      const clash = (k) => { const o = groups[k]; return !o ? 0 : direction(o.pnl, 2) === res ? stemH(o.pnl) : 0; };
+      const flip = lx > 90 || (lx >= 10 && clash(i - 1) < clash(i + 1));
+      if (star) track += '<span class="tl-ann ' + res + (flip ? " flip" : "") + '" style="left:' + lx.toFixed(3) + "%;--h:" + h + 'px" aria-hidden="true"><b>' + arrow(res) + esc(money(g.pnl, { sign: true, dp: 0 })) + "</b>" + (g === worstG ? "worst" : "best") + "</span>";
     });
     const idTitle = coinName(sym) + (closed.length ? ": " + wins + " of " + closed.length + " closed trades made money, " + money(net, { sign: true, dp: 0 }) + " realized" : "");
     // each row answers the heading's question for its market: the share of its closed trades that made money,
     // as a ring (won arc over a lost track) beside its figure
     const wp = closed.length ? (wins / closed.length) * 100 : 0;
-    const winHtml = '<span class="tl-net" title="' + esc(idTitle) + '">' + (closed.length ? winRing(wp) + '<span class="tn"><b>' + esc(fmtNum(wp, 0, 0)) + "%</b><span>" + esc(wins + " of " + closed.length) + "</span></span>" : "\u2013") + "</span>";
-    rows += '<div class="tl-row"><div class="tl-id" title="' + esc(idTitle) + '">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-badge data-fit="0.84"') + '<span class="sr-only">' + esc(idTitle) + "</span>" +
+    // r21: a market where every closed trade lost is the strip's most telling fact, so its row says it outright
+    const allLost = closed.length >= 3 && wins === 0;
+    const winHtml = '<span class="tl-net' + (allLost ? " lost" : "") + '" title="' + esc(idTitle) + '">' + (closed.length ? winRing(wp) + '<span class="tn"><b>' + esc(fmtNum(wp, 0, 0)) + "%</b><span>" + esc(allLost ? "all " + closed.length + " lost" : wins + " of " + closed.length) + "</span></span>" : "\u2013") + "</span>";
+    rows += '<div class="tl-row' + (allLost ? " lost" : "") + '"><div class="tl-id" title="' + esc(idTitle) + '">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-badge data-fit="0.84"') + '<span class="sr-only">' + esc(idTitle) + "</span>" +
       '</div><div class="tl-track" style="--bw:' + Math.max(4, Math.min(22, (tw / Math.max(1, ...Object.values(groupsBy).map((x) => x.length))) * 0.56)).toFixed(1) + 'px">' + track + "</div>" + winHtml + "</div>";
   }
   // the strip runs in trade order, so its axis says so: the first trade's day on the left, the latest on the right
@@ -1866,6 +1888,7 @@ function bindHeader() {
     const h = $("hero").getBoundingClientRect();
     $("hero").classList.toggle("tucked", h.top < head - 2);
     $("mini-verdict").hidden = !(h.bottom < head + 8) || !$("mini-verdict").innerHTML;
+    bar.classList.toggle("verdict", !$("mini-verdict").hidden);
     // the phone tab bar marks the section under the upper third of the screen
     const tabs = [...document.querySelectorAll("#tabbar a")];
     if (tabs.length && tabs[0].offsetParent) {
