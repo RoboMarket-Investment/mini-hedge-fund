@@ -16,7 +16,7 @@
   --accent-soft: rgba(31, 158, 144, 0.16);
   --hold: #8d99a1;
   --hold-line: #aeb9be;
-  --gap-a: 0.15;                 /* the chart's gap fill at the fund line (a light wash: on a dark card more reads brown) */
+  --gap-a: 0.24;                 /* the chart's gap fill at the fund line (r19: one step stronger, the gap is the chart's message) */
   --fund: #3fbcae;               /* the fund: its tower's teal, its line, its swatch */
   --up: #3fcf8e;
   --up-soft: rgba(63, 207, 142, 0.13);
@@ -67,7 +67,7 @@
     --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
     --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
     --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-    --hold: #8f9ca3; --hold-line: #5f6d74; --gap-a: 0.22; --fund: #2a6d70; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a;
+    --hold: #8f9ca3; --hold-line: #8b989f; --gap-a: 0.11; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #cc3f3b; --down-soft: rgba(204, 63, 59, 0.09); --down-hero: #dc4640;
     --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
     --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
     --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -83,7 +83,7 @@
   --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
   --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
   --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-  --hold: #8f9ca3; --hold-line: #5f6d74; --gap-a: 0.22; --fund: #2a6d70; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #bd4441; --down-soft: rgba(189, 68, 65, 0.09); --down-hero: #c94e4a;
+  --hold: #8f9ca3; --hold-line: #8b989f; --gap-a: 0.11; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #cc3f3b; --down-soft: rgba(204, 63, 59, 0.09); --down-hero: #dc4640;
   --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
   --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
   --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -152,11 +152,12 @@ a { color: inherit; }
 .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--card); cursor: pointer; color: var(--text-2); }
 .icon-btn:hover { color: var(--text); }
 .conn { color: var(--warn); font-size: var(--fs-s); font-weight: 600; }
-.mini-verdict { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 18px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); text-decoration: none; font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.mini-verdict b { display: inline-flex; align-items: center; gap: 5px; font-size: 21px; font-weight: 720; letter-spacing: -0.02em; }
-.mini-verdict b .arw { width: 13px; height: 13px; }
-.mini-verdict .mv-w { font-weight: 600; }
-.mini-verdict .mv-v { display: inline-flex; align-items: center; gap: 7px; height: 30px; margin-left: 4px; padding: 0 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--page) 55%, transparent); color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.mini-verdict { display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 9px 0 20px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); text-decoration: none; font-size: 16px; font-weight: 600; color: var(--text-2); white-space: nowrap;
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.7); }
+.mini-verdict b { display: inline-flex; align-items: center; gap: 6px; font-size: 30px; font-weight: 740; letter-spacing: -0.035em; line-height: 1; }
+.mini-verdict b .arw { width: 16px; height: 16px; }
+.mini-verdict .mv-w { font-weight: 620; color: var(--text); }
+.mini-verdict .mv-v { display: inline-flex; align-items: center; gap: 7px; height: 36px; margin-left: 4px; padding: 0 14px; font-size: 15px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--page) 55%, transparent); color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .mini-verdict .mv-v .sw { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .mini-verdict .mv-v .sw.f { background: var(--fund); } .mini-verdict .mv-v .sw.h { background: var(--hold); }
 .mini-verdict .mv-v small { font-size: 12px; font-weight: 550; color: var(--text-3); margin: 0 3px; }
@@ -177,10 +178,10 @@ a { color: inherit; }
   --stage-hi: #1d2224; --stage-lo: #121415; --stage-end: var(--card); --warm: rgba(255, 180, 110, 0.07); }
 @media (prefers-color-scheme: light) {
   :root:where(:not([data-theme="dark"])) { --mt-slab: #f4f7f7; --mt-slab-l: #dfe6e6; --mt-slab-r: #c9d3d2; --mt-line: #9aa9a8; --mt-l: #e7eded; --mt-r: #cdd6d6; --mt-top: #ffffff;
-    --stage-hi: #fcfdfd; --stage-lo: #fafbfb; --stage-end: #f6f7f8; --warm: rgba(255, 196, 140, 0.05); }
+    --stage-hi: #f8fafa; --stage-lo: #eef2f3; --stage-end: #e9eef0; --warm: rgba(255, 196, 140, 0.05); }
 }
 :root[data-theme="light"] { --mt-slab: #f4f7f7; --mt-slab-l: #dfe6e6; --mt-slab-r: #c9d3d2; --mt-line: #9aa9a8; --mt-l: #e7eded; --mt-r: #cdd6d6; --mt-top: #ffffff;
-  --stage-hi: #fcfdfd; --stage-lo: #fafbfb; --stage-end: #f6f7f8; --warm: rgba(255, 196, 140, 0.05); }
+  --stage-hi: #f8fafa; --stage-lo: #eef2f3; --stage-end: #e9eef0; --warm: rgba(255, 196, 140, 0.05); }
 .icp { display: contents; }
 .icp > source { display: none; }
 
@@ -239,7 +240,7 @@ main { padding-top: 8px; padding-bottom: 0; }
    buy-and-hold, where every bar starts), then a row per robot: its Blender icon in a lit well, its name, its bar, its
    gap in %. Hover shows that robot alone in the towers. */
 .chips { grid-area: chips; position: relative; z-index: 3; display: flex; flex-direction: column; margin: 0 0 30px 28px; max-width: 500px; padding: 0 0 6px;
-  border-radius: 20px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card-2) 72%, transparent); --cols: 46px minmax(0, 1fr) 150px 74px; --px: 18px 0 10px; }
+  border-radius: 20px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card-2) 72%, transparent); --cols: 46px minmax(0, 1fr) 150px 74px 22px; --px: 18px 0 10px; }
 .chip-ax { display: grid; grid-template-columns: var(--cols); column-gap: 14px; padding: 0 18px 0 10px; height: 34px; }
 .chip-ax .sc { grid-column: 3; position: relative; font-size: 11.5px; font-weight: 560; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .chip-ax .sc span { position: absolute; bottom: 4px; translate: -50% 0; white-space: nowrap; line-height: 1; }
@@ -268,6 +269,9 @@ main { padding-top: 8px; padding-bottom: 0; }
   :root:where(:not([data-theme="dark"])) .chip .well { background: radial-gradient(120% 90% at 50% 0%, #ffffff, #e3ebeb 82%); box-shadow: inset 0 0 0 1px #d6dfdf, 0 4px 10px -8px rgba(15, 40, 40, 0.4); }
   :root:where(:not([data-theme="dark"])) .chip .ico { filter: saturate(1.2) contrast(1.05); } }
 .chip .cn .s { display: none; }
+.chip .cgo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--text-3); background: color-mix(in srgb, var(--text) 6%, transparent); transition: background-color 0.2s, color 0.2s; }
+.chip .cgo svg { width: 10px; height: 10px; margin-left: 1px; }
+.chip:hover:not(:disabled) .cgo, .chip[aria-pressed="true"] .cgo { background: var(--accent); color: #fff; }
 /* the bar: the robot's signed fill growing from the hold rule (zero), a round outer end, flush at the rule */
 .chip .cb { position: relative; height: 22px; --z: 50%; }
 .chip .cb .fill { position: absolute; top: 6px; bottom: 6px; min-width: 4px; border-radius: 5px; background: var(--text-3); }
@@ -327,7 +331,7 @@ main { padding-top: 8px; padding-bottom: 0; }
 .sc-svg .zr { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; opacity: 0.9; }
 .sc-svg polygon.down { fill: url(#sc-gd); }
 .sc-svg polygon.up { fill: url(#sc-gu); }
-.sc-svg .fl { fill: none; stroke: var(--fund); stroke-width: 2.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.sc-svg .fl { fill: none; stroke: var(--fund); stroke-width: 2.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .sc-svg .hl { fill: none; stroke: var(--hold-line); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: 0.9; }
 .sc-svg .fut { opacity: 0.25; } .sc-svg .fut polygon { display: none; }
 .sc-ax { position: absolute; left: calc(100% + 12px); top: 0; bottom: 0; width: 40px; pointer-events: none; font-size: 11.5px; font-weight: 550; color: var(--text-2); }
@@ -386,9 +390,9 @@ main { padding-top: 8px; padding-bottom: 0; }
 .sec { padding-top: 64px; pointer-events: none; }
 .sec > * { pointer-events: auto; }
 .sec-h { display: flex; align-items: baseline; gap: 12px 20px; margin: 0 4px 18px; flex-wrap: wrap; }
-.sec-h h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.15; }
-.sec-h h2 .fig { display: inline-flex; align-items: baseline; gap: 2px; font-size: 40px; font-weight: 720; letter-spacing: -0.035em; margin-right: 4px; }
-.sec-h h2 .fig .arw { width: 20px; height: 20px; align-self: center; margin-top: 4px; }
+.sec-h h2 { margin: 0; font-size: 21px; font-weight: 640; letter-spacing: -0.015em; line-height: 1.2; color: var(--text); }
+.sec-h h2 .fig { display: inline-flex; align-items: baseline; gap: 2px; font-size: 21px; font-weight: 760; letter-spacing: -0.02em; margin-right: 2px; }
+.sec-h h2 .fig .arw { width: 13px; height: 13px; align-self: center; margin: 0 2px 0 0; }
 .sec-h h2 .fig.down { color: var(--down); } .sec-h h2 .fig.up { color: var(--up); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); }
 .lift { transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s var(--ease);
@@ -436,8 +440,8 @@ main { padding-top: 8px; padding-bottom: 0; }
 /* three small facts as R04 columns: the figure over its word; the win share keeps its ring */
 .mm { display: grid; gap: 9px; white-space: nowrap; min-width: 0; }
 .mm .mt { display: flex; align-items: baseline; gap: 7px; line-height: 1.1; }
-.mm .mt span { color: var(--text-2); font-size: 13px; font-weight: 550; }
-.mm .mt b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mm .mt span { color: var(--text-2); font-size: 13.5px; font-weight: 560; }
+.mm .mt b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 /* one thin bar per fact, all on a 0-100 scale: won share, trades against the busiest robot, money invested */
 .mb { display: block; position: relative; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
 .mb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: color-mix(in srgb, var(--text) 62%, transparent); }
@@ -452,10 +456,16 @@ main { padding-top: 8px; padding-bottom: 0; }
 .strat-top .solo-btn:hover:not(:disabled), .strat:hover .solo-btn:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
 .strat-top .solo-btn:disabled { opacity: 0.4; cursor: default; }
 /* the money path: realized result stepping at each closed trade from zero; green above the line, coral below */
-.ps { position: relative; height: 108px; cursor: crosshair; }
+.ps { position: relative; height: 108px; margin-bottom: 22px; cursor: crosshair; }
 .ps svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.ps-end { position: absolute; translate: -100% 0; margin-top: 12px; font-size: 15px; font-weight: 720; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.ps-end { position: absolute; right: 0; translate: 0 calc(-100% - 6px); font-size: 15px; font-weight: 720; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .ps-end small { font-size: 12.5px; font-weight: 560; color: var(--text-2); }
+.ps-end.b { translate: 0 8px; }
+/* r19: the money path's scale: $0 on the dashed zero line, the period's first and last day under it */
+.ps-z { position: absolute; left: 0; translate: 0 calc(-100% - 4px); font-size: 11.5px; font-weight: 620; color: var(--text-3); line-height: 1; pointer-events: none; font-variant-numeric: tabular-nums; }
+.ps-ax { position: absolute; left: 0; right: 0; top: calc(100% + 8px); display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: var(--text-3); pointer-events: none; }
+.ps-z.b { translate: 0 5px; }
+.ps.hov .ps-z { opacity: 0.4; }
 .ps-end.down { color: var(--down); } .ps-end.up { color: var(--up); } .ps.hov .ps-end { opacity: 0; }
 .ps-zl { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .ps-ln { fill: none; stroke: color-mix(in srgb, var(--text) 82%, transparent); stroke-width: 1.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -489,25 +499,25 @@ main { padding-top: 8px; padding-bottom: 0; }
 .mkts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 /* a market card: the coin and its price with the 24h move (R07: the line in the move's own colour, a pill beside it),
    then under a rule the card's answer: what the robots realized there, with a bar on one scale for every market */
-.mkt { padding: 16px 18px 16px 16px; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; grid-template-areas: "coin id chg" "sp sp sp" "rob rob rob" "foot foot foot"; align-items: center; gap: 0 12px; position: relative; outline-offset: 2px; border-radius: 22px;
+.mkt { padding: 14px 16px 14px 14px; display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-areas: "coin id" "sp sp" "rob rob" "foot foot"; align-items: center; gap: 0 12px; position: relative; outline-offset: 2px; border-radius: 22px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3.5%, var(--card)) 0%, var(--card) 70%); }
-.mkt-chg { grid-area: chg; align-self: start; padding-top: 4px; }
-.mkt-rob { grid-area: rob; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rob rob" "bar sh"; align-items: center; gap: 10px 12px; margin: 16px 2px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.mkt-chg { display: none; }
+.mkt-rob { grid-area: rob; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rob rob" "bar sh"; align-items: center; gap: 8px 12px; margin: 12px 2px 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .mkt-rob .rob { grid-area: rob; } .mkt-rob .rob-bar { grid-area: bar; width: 100%; } .mkt-rob .rob-sh { grid-area: sh; }
 .mkt-rob { grid-template-columns: minmax(0, 1fr) auto; }
-.rob-sh { font-size: 12.5px; font-weight: 560; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rob-sh { font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mkt-rob .rob .rob-w { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .mkt-rob .rob b { font-size: 20px; letter-spacing: -0.02em; margin-left: 4px; }
 .mkt-rob .rob b .arw { width: 12px; height: 12px; }
 .rob-bar { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
 .rob-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--text-3); }
 .rob-bar.down i { background: color-mix(in srgb, var(--down) 85%, transparent); } .rob-bar.up i { background: color-mix(in srgb, var(--up) 85%, transparent); }
-.chg { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 650; color: var(--text-2); white-space: nowrap; height: 24px; padding: 0 9px 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 6%, transparent); font-variant-numeric: tabular-nums; }
+.chg { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 680; color: var(--text); white-space: nowrap; height: 24px; padding: 0 9px 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 6%, transparent); font-variant-numeric: tabular-nums; }
 .chg.up { color: var(--up); background: var(--up-soft); } .chg.down { color: var(--down); background: var(--down-soft); }
-.chg small { font-size: 11px; font-weight: 550; color: var(--text-3); margin-left: 4px; }
+.chg small { font-size: 11.5px; font-weight: 580; color: var(--text-2); margin-left: 4px; }
 .chg .arw { width: 9px; height: 9px; }
 .mkt-foot:empty { display: none; }
-.mkt .tile { grid-area: coin; width: 72px; border-radius: 18px; }
+.mkt .tile { grid-area: coin; width: 56px; border-radius: 16px; }
 /* the coin sits in a lit well, the same R09 object family as the robots' tiles */
 .mkt .tile.well { background: radial-gradient(70% 40% at 50% 86%, color-mix(in srgb, var(--fund) 26%, transparent), transparent 78%), radial-gradient(110% 80% at 30% 0%, color-mix(in srgb, var(--text) 13%, transparent), transparent 70%), var(--tile);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 16%, transparent), inset 0 0 0 1px var(--line-2), 0 10px 22px -14px rgba(0, 0, 0, 0.7); }
@@ -530,12 +540,16 @@ main { padding-top: 8px; padding-bottom: 0; }
 .price.stale { color: var(--text-2); }
 .mkt-id .pill-delta { height: 22px; font-size: 12.5px; padding: 0 8px; gap: 3px; }
 .mkt-id .pill-delta .arw { width: 9px; height: 9px; }
-.mkt-sp { grid-area: sp; position: relative; height: 56px; margin: 18px 6px 2px 6px; cursor: crosshair; touch-action: pan-y; }
+.mkt-sp { grid-area: sp; position: relative; height: 52px; margin: 14px 0 2px 4px; cursor: crosshair; touch-action: pan-y; }
+/* the line's plot leaves a lane on the right for the 24h pill, which sits level with the latest price */
+.ms-plot { position: absolute; left: 0; top: 0; bottom: 0; right: 120px; }
+.ms-tag { position: absolute; right: 0; translate: 0 -50%; pointer-events: none; }
+.ms-delta { position: absolute; left: calc(100% + 9px); width: 6px; border: 1.5px solid color-mix(in srgb, var(--text) 38%, transparent); border-left: 0; border-radius: 0 3px 3px 0; pointer-events: none; }
 .ms-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ms-line { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; stroke: color-mix(in srgb, var(--text) 62%, transparent); }
 .ms-line.up { stroke: var(--up); } .ms-line.down { stroke: var(--down); }
 .ms-fill { fill: var(--text-2); fill-opacity: 0.07; } .ms-fill.up { fill: var(--up); fill-opacity: 0.16; } .ms-fill.down { fill: var(--down); fill-opacity: 0.12; }
-.ms-base { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.8; }
+.ms-base { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.75; }
 /* the latest close: a live knob with a slow pulse (still under reduced motion) */
 .ms-knob { position: absolute; left: 100%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--text-2); box-shadow: 0 0 0 2.5px var(--card), 0 0 0 4px color-mix(in srgb, currentColor 35%, transparent); color: var(--text-2); }
 /* the scrub handle's guide: a dashed line through the chart at the latest close, with the grip on top (as on the hero timeline) */
@@ -560,7 +574,10 @@ main { padding-top: 8px; padding-bottom: 0; }
 .rob .bot { width: 16px; height: 16px; color: var(--text-2); }
 .rob b { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; font-weight: 740; }
 .rob b .arw { width: 10px; height: 10px; }
-.rob.down b { color: var(--down); } .rob.up b { color: var(--up); } .rob.none b, .rob.flat b { color: var(--text-3); }
+.rob.down b { color: var(--down); } .rob.up b { color: var(--up); }
+/* r19 severity: a market that carried little of the total reads one step quieter than the one that carried most */
+.rob.mild.down b { color: color-mix(in srgb, var(--down) 62%, var(--text-2)); } .rob.mild.up b { color: color-mix(in srgb, var(--up) 62%, var(--text-2)); }
+.rob-bar.mild.down i { background: color-mix(in srgb, var(--down) 55%, transparent); } .rob-bar.mild.up i { background: color-mix(in srgb, var(--up) 55%, transparent); } .rob.none b, .rob.flat b { color: var(--text-3); }
 .spot b { color: var(--text); font-weight: 600; }
 .warm { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .warm .b { flex: 1; height: 6px; border-radius: 6px; background: var(--tile); overflow: hidden; }
@@ -586,7 +603,7 @@ main { padding-top: 8px; padding-bottom: 0; }
 .btn:hover { background: var(--raised); }
 .btn.danger { background: #c9473a; border-color: transparent; color: #fff; }
 .btn[disabled] { opacity: 0.6; cursor: progress; }
-.tl { --tl-l: 80px; --tl-r: 124px; position: relative; padding: 16px 22px 8px 18px; }
+.tl { --tl-l: 80px; --tl-r: 136px; position: relative; padding: 16px 22px 8px 18px; }
 .tl-track { cursor: ew-resize; }
 .tl-play { position: absolute; top: 12px; bottom: 34px; left: calc(var(--tl-l) + var(--f, 1) * (100% - var(--tl-l) - var(--tl-r))); width: 0; pointer-events: none; z-index: 4; }
 .tp-line { position: absolute; top: 9px; bottom: 0; left: -1px; width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--accent-ink) 55%, transparent); }
@@ -596,29 +613,33 @@ main { padding-top: 8px; padding-bottom: 0; }
 .tl-play.flip .tp-flag { left: auto; right: 14px; }
 .tl-play.past.down .tp-line { background: color-mix(in srgb, var(--down) 70%, transparent); } .tl-play.past.down .tp-knob { background: var(--down); } .tl-play.past.down .tp-flag { color: var(--text-2); } .tl-play.past.down .tp-flag b { color: var(--down); }
 .tl-play.past.up .tp-line { background: color-mix(in srgb, var(--up) 70%, transparent); } .tl-play.past.up .tp-knob { background: var(--up); } .tl-play.past.up .tp-flag { color: var(--text-2); } .tl-play.past.up .tp-flag b { color: var(--up); }
-.tl-row, .tl-axis { display: grid; grid-template-columns: 44px minmax(0, 1fr) 84px; align-items: center; gap: 18px; }
-.tl-row { height: 64px; }
+.tl-row, .tl-axis { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; align-items: center; gap: 18px; }
+.tl-row { height: 56px; }
 .tl-row + .tl-row { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .tl-id { display: flex; align-items: center; gap: 8px; min-width: 0; position: relative; }
 .tl-id .ico { width: 40px; height: 40px; flex: none; }
 .tl-id b { font-size: 15px; font-weight: 720; }
-.tl-net { justify-self: end; display: inline-flex; align-items: baseline; gap: 5px; font-size: 13px; font-weight: 560; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-net { justify-self: stretch; display: grid; justify-items: end; gap: 6px; font-size: 13px; font-weight: 580; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-net .tn { display: inline-flex; align-items: baseline; gap: 5px; line-height: 1; }
+.tl-split { display: block; position: relative; width: 100%; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--down) 55%, transparent); }
+.tl-split .w { position: absolute; left: 0; top: 0; bottom: 0; background: var(--up); box-shadow: 1.5px 0 0 var(--card); }
 .tl-net b { font-size: 18px; font-weight: 720; color: var(--text); letter-spacing: -0.01em; }
 .tl-net.down { color: var(--down); } .tl-net.up { color: var(--up); } .tl-net.flat { color: var(--text-2); }
 .tl-net .arw { width: 10px; height: 10px; }
 .tl-net.none { color: var(--text-3); }
 .tl-track { position: relative; height: 100%; }
+.tl-day { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--text) 9%, transparent); pointer-events: none; }
 .tl-line { position: absolute; left: 0; right: 0; top: 50%; height: 1px; margin-top: -0.5px; background: var(--line-2); }
 /* every closed trade is a stem from the row's line: up for a profit, down for a loss, its length the dollars, tipped
    with an arrowhead (the sign never rests on colour). The button is the stem's full hit area. */
-.tl-m.stem { position: absolute; top: 50%; width: 14px; height: var(--h); margin: 0 0 0 -7px; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; z-index: 1; color: var(--text-3); transition: filter 0.15s; }
+.tl-m.stem { position: absolute; top: 50%; width: 10px; height: var(--h); margin: 0 0 0 -5px; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; z-index: 1; color: var(--text-3); transition: filter 0.15s; }
 .tl-m.stem.up { margin-top: calc(var(--h) * -1); color: var(--up); }
 .tl-m.stem.down { color: var(--down); }
-.tl-m.stem::before { content: ""; position: absolute; left: 50%; width: 4px; margin-left: -2px; border-radius: 2px; background: currentColor; }
-.tl-m.stem.up::before { top: 6px; bottom: 0; } .tl-m.stem.down::before { top: 0; bottom: 6px; }
-.tl-m.stem::after { content: ""; position: absolute; left: 50%; width: 13px; height: 8px; margin-left: -6.5px; background: currentColor; }
-.tl-m.stem.up::after { top: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.tl-m.stem.down::after { bottom: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+/* r19: a plain rounded bar from the row's line, up for a profit and down for a loss (no arrowheads: the strip is a
+   chart, and its key carries the arrows); one width for all, so only the length speaks */
+.tl-m.stem::before { content: ""; position: absolute; left: 50%; width: 6px; margin-left: -3px; background: currentColor; }
+.tl-m.stem.up::before { top: 0; bottom: 1px; border-radius: 3px 3px 1px 1px; } .tl-m.stem.down::before { top: 1px; bottom: 0; border-radius: 1px 1px 3px 3px; }
+.tl-m.stem.down { color: color-mix(in srgb, var(--down) 88%, transparent); }
 .tl-m.stem:hover, .tl-m.stem:focus-visible { filter: brightness(1.25) drop-shadow(0 0 4px color-mix(in srgb, currentColor 60%, transparent)); z-index: 3; outline-offset: 2px; }
 /* the one result worth naming: the biggest, labelled beside its tip */
 .tl-ann { position: absolute; top: 50%; translate: 10px -50%; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 560; color: var(--text-2); white-space: nowrap; pointer-events: none; z-index: 2;
@@ -630,11 +651,15 @@ main { padding-top: 8px; padding-bottom: 0; }
 .tl-ann .arw { width: 9px; height: 9px; }
 .tl-axis { height: 30px; }
 .tl-ax { position: relative; height: 100%; border-top: 1px solid var(--line); }
-.tl-ax span { position: absolute; top: 7px; translate: -50% 0; font-size: 12px; font-weight: 620; color: var(--text-2); white-space: nowrap; }
+.tl-ax span { position: absolute; top: 8px; translate: -50% 0; font-size: 13px; font-weight: 620; color: var(--text-2); white-space: nowrap; }
 .tl-ax span::before { content: ""; position: absolute; left: 50%; top: -8px; width: 1px; height: 5px; background: var(--text-3); }
 .tl-ax span.end { translate: -100% 0; color: var(--accent-ink); }
 .tl-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; padding: 6px 22px 18px 18px; }
-.tl-key { display: flex; gap: 18px; font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+.tl-key { display: flex; gap: 18px; font-size: 13.5px; color: var(--text-2); font-weight: 620; }
+.tl-key span { color: var(--text-2); } .tl-key .arw { width: 10px; height: 10px; margin-right: -3px; }
+.tl-key .up .arw { color: var(--up); } .tl-key .down .arw { color: var(--down); }
+.tl-key .k.bar { width: 6px; height: 14px; border-radius: 3px; }
+.tl-key .k.bar.up { background: var(--up); } .tl-key .k.bar.down { background: var(--down); }
 .tl-key span { display: inline-flex; align-items: center; gap: 7px; }
 .tl-key .k { display: inline-block; flex: none; position: relative; }
 .tl-key .k.stem { width: 11px; height: 16px; }
@@ -690,14 +715,20 @@ main { padding-top: 8px; padding-bottom: 0; }
 .ev time { color: var(--text-2); font-size: var(--fs-s); white-space: nowrap; }
 .more { padding: 0 18px 16px; }
 
-footer { margin-top: 64px; border-top: 1px solid var(--line); }
-footer .wrap { display: flex; gap: 16px 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 28px; padding-bottom: 44px; }
+footer { margin-top: 64px; }
+/* r19: the close of the page is one card: the paper-money promise beside its Blender icon, then the three actions */
+footer .wrap { display: flex; gap: 16px 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-bottom: 48px; }
+.f-card { display: flex; gap: 16px 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%; padding: 20px 22px 20px 18px; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
+.f-lead { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.f-ico { width: 56px; height: 56px; flex: none; border-radius: 16px; }
 footer p { margin: 0; }
 .f-text { display: grid; gap: 5px; padding-left: 4px; }
-footer .f-main { color: var(--text); font-size: 15px; font-weight: 650; }
-footer .f-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: 13px; }
+footer .f-main { color: var(--text); font-size: 17px; font-weight: 680; letter-spacing: -0.01em; }
+footer .f-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: 14px; }
 .f-act { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.f-act .btn { height: 40px; }
+.f-act .btn { height: 44px; padding: 0 18px; font-size: 14.5px; }
+.f-act .btn.primary { padding: 0 22px; }
+.f-act .btn.ghost { height: 44px; padding: 0 18px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 0 18px 0 16px; }
 .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 /* reset wipes the fund: a quiet destructive button (red text and outline) that still asks before anything happens */
@@ -841,6 +872,7 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .sc-flag { height: 26px; font-size: 12px; gap: 8px; padding: 0 8px; }
   /* the robots: one panel under the timeline, full names */
   .chips { order: 5; margin: 6px 12px 12px; max-width: none; padding-bottom: 4px; --cols: 36px minmax(0, 1fr) 100px 60px; }
+  .chip .cgo { display: none; }
   .chip-ax, .chip-rule { column-gap: 10px; padding: 0 12px 0 8px; }
   .chip-ax { height: 28px; }
   .chip-rule { top: 26px; bottom: 8px; }
@@ -866,8 +898,10 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .strats > *, .mkts > * { scroll-snap-align: start; }
   .strats { grid-auto-columns: 88%; gap: 10px; }
   .mkts { grid-auto-columns: 46%; gap: 10px; }
-  .mkt { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "coin id" "chg chg" "sp sp" "rob rob" "foot foot"; gap: 0 8px; padding: 12px 12px 10px 10px; border-radius: 18px; }
-  .mkt-chg { padding-top: 8px; }
+  .mkt { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "coin id" "sp sp" "rob rob" "foot foot"; gap: 0 8px; padding: 12px 12px 10px 10px; border-radius: 18px; }
+  /* a phone card is too narrow for a lane beside the line: the 24h pill sits above it, the line gets the full width */
+  .ms-plot { top: 30px; right: 6px; } .ms-tag { top: 0 !important; left: 0; right: auto; translate: none; }
+  .ms-tag .chg { height: 22px; font-size: 11.5px; padding: 0 7px 0 6px; } .ms-delta { display: none; }
   .mkt-rob { margin: 10px 0 0; padding-top: 10px; gap: 8px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "rob" "bar"; }
   .mkt-rob .rob-sh { display: none; }
   .mkt-rob .rob .rob-w { display: none; }
@@ -876,12 +910,14 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
   .price { font-size: 14px; }
   .mkt-id .pr { gap: 4px; }
   .mkt-id .pill-delta { height: 20px; font-size: 11.5px; padding: 0 6px; }
-  .mkt-sp { height: 40px; margin-top: 12px; }
+  .mkt-sp { height: 70px; margin-top: 12px; }
   .src { font-size: 11px; }
   .strat-foot { grid-area: auto; grid-column: 1 / -1; gap: 8px 14px; } .mm { gap: 7px; } .mm .mt { display: grid; gap: 2px; } .mm .mt b { font-size: 16px; } .mm .mt span { font-size: 12px; }
   .strat-top .solo-btn span { display: none; } .strat-top .solo-btn { width: 32px; padding: 0 0 0 2px; justify-content: center; }
   .act-h { padding: 12px 12px 4px; }
   .act-h { gap: 10px 12px; }
+  .act-h .seg button { padding: 0 11px; }
+  .act-stats { font-size: 12px; }
   #act-key { order: 5; width: 100%; padding-left: 4px; gap: 14px; }
   .tl { --tl-l: 52px; --tl-r: 74px; padding: 28px 12px 2px 10px; }
   .tl-row, .tl-axis { grid-template-columns: 34px minmax(0, 1fr) 54px; gap: 8px; }

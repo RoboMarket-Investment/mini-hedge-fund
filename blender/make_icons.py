@@ -82,6 +82,8 @@ PAL = {
     "teal": "#219b97",        # the one accent, R09 disc 33-38,155-157,151-153 (matte)
     "white": "#f4f7f7",       # glyph on the accent (R09 check 255)
     "ochre": "#a38a5a",       # gold's stamp only: muted, same luminance as the teal
+    "btc": "#c98431",         # BTC face field: a matte amber (r19, one colour per market)
+    "eth": "#5a7bb0",         # ETH face field: a matte slate blue (r19)
     "glass": "#c4d2d4",       # warmup's frosted bulbs (faint slate tint)
 }
 
@@ -128,6 +130,8 @@ PAL_LIGHT = {
     "teal": "#1f5a5e",        # R10 deep teal solids
     "white": "#ffffff",
     "ochre": "#b48d45",       # gold's stamp
+    "btc": "#b8732a",         # BTC field, R10 depth (r19)
+    "eth": "#3f6296",         # ETH field, R10 depth (r19)
     "glass": "#e9f0f0",
 }
 KEY_DIR_LIGHT = Vector((-0.25, -0.50, 0.83)).normalized()
@@ -1341,7 +1345,10 @@ def _coin_face(symbol):
     R, D = 0.86, 0.2
     body = cyl("coin", R, D, mat("clay", tag="glint"), bevel=0.03, segs=128, bevel_segments=3)
     # gold joins the coin family: the same disc and rim, its one accent a muted ochre field instead of teal
-    field_m = mat("ochre", rim=0.55, tag="glint") if symbol == "gold" else mat("teal", rim=0.55, tag="glint")
+    # each market keeps its own field colour (r19: four teal discs read as one coin at a glance), all matte and
+    # at about the teal's luminance so the set stays one family: BTC amber, ETH slate blue, SOL the teal, gold ochre
+    field_key = {"gold": "ochre", "btc": "btc", "eth": "eth"}.get(symbol, "teal")
+    field_m = mat(field_key, rim=0.55, tag="glint")
     body_m = body.data.materials[0]
     cuts = []
     for sgn in (1, -1):

@@ -535,7 +535,9 @@ function renderChips() {
     box.innerHTML = (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="sc"></span></div><div class="chip-rule" aria-hidden="true"><span class="sc"></span></div>' : "") +
       hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
       icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.84"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
-      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b></button>').join("");
+      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b>' +
+      // r19: a row is a control (it shows that robot alone in the towers): a play cue at its end says so
+      '<i class="cgo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5.5 3.6v8.8L12.4 8z" fill="currentColor"/></svg></i></button>').join("");
     box._ids = ids;
     watchIcons(box);
   }
@@ -716,7 +718,8 @@ function buildStrip() {
   // each day rule gets its date under the plot (axis ticks, like the % levels), clear of the start and Now labels
   const days = $("sc-days");
   if (days) setHtml(days, tickList.filter((x) => { const fx = (x.t - hero.t0) / (hero.t1 - hero.t0 || 1); return fx > 0.07 && fx < 0.94; })
-    .map((x) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc(/^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
+    // r19: on a phone the period's own ends are hidden, so the first day tick names its month
+    .map((x, i) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc(i === 0 && narrowQuery.matches && !/\d:\d/.test(x.label) ? dateFmt.format(x.t) : /^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
   const ticks = tickList.map((x) => {
     const tx = (((x.t - hero.t0) / span) * 1000).toFixed(1);
     return '<line class="tk" x1="' + tx + '" x2="' + tx + '" y1="0" y2="' + SVH + '"/>';
@@ -1155,8 +1158,10 @@ function pnlPath(steps, sc) {
     '<line class="ps-zl" x1="0" x2="' + PS_W + '" y1="' + zy.toFixed(2) + '" y2="' + zy.toFixed(2) + '"/>' +
     '<path d="' + area + '" fill="url(#' + id + 'gu)" clip-path="url(#' + id + 'u)"/><path d="' + area + '" fill="url(#' + id + 'gd)" clip-path="url(#' + id + 'd)"/>' +
     '<path class="ps-ln" d="' + d + '"/></svg>' +
+    '<span class="ps-z' + (last.c < 0 ? " a" : " b") + '" style="top:' + (zy / PS_H * 100).toFixed(2) + '%" aria-hidden="true">$0</span>' +
+    '<span class="ps-ax" aria-hidden="true"><span>' + esc(dateFmt.format(sc.t0)) + "</span><span>" + esc(dateFmt.format(sc.t1)) + "</span></span>" +
     '<i class="ps-knob ' + dir + '" style="left:' + (endX / PS_W * 100).toFixed(2) + "%;top:" + (prev / PS_H * 100).toFixed(2) + '%"></i>' +
-    '<span class="ps-end ' + dir + '" style="left:' + (endX / PS_W * 100).toFixed(2) + "%;top:" + (prev / PS_H * 100).toFixed(2) + '%">' + esc(money(last.c, { sign: true, dp: 0 })) + ' <small>realized</small></span>' +
+    '<span class="ps-end ' + dir + (last.c < 0 ? " a" : " b") + '" style="top:' + (zy / PS_H * 100).toFixed(2) + '%">' + esc(money(last.c, { sign: true, dp: 0 })) + ' <small>realized</small></span>' +
     '<i class="ps-cur" hidden></i><span class="ps-flag num" hidden></span></div>';
 }
 // ---------- strategies: each card is the hero's question for one robot, no jargon on the face ----------
@@ -1210,9 +1215,9 @@ function renderStrategies() {
     const has = isNum(vs);
     const cls = has ? direction(vs, 2) : "flat";
     const exposure = isNum(s.exposure_pct) ? s.exposure_pct : 0;
-    // three parallel facts, R04-style: a figure over its word and one thin bar on a shared 0-100 scale
+    // three parallel facts, R04-style: a figure beside its word (r19: no bars, a bar on "45 trades" had no meaning)
     const tradesN = isNum(trades) ? trades : null;
-    const bar = (pct, cls) => '<i class="mb' + (cls ? " " + cls : "") + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></i>';
+    const bar = () => "";
     const meta = [
       '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '"><span class="mt"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b><span>trades won</span></span>" + bar(winRate) + "</span>",
       '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period") + '"><span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span>" + bar(tradesN == null ? 0 : (tradesN / maxTrades) * 100, "n") + "</span>",
@@ -1286,21 +1291,26 @@ function bindStrategies() {
 
 // ---------- markets ----------
 /** 24 hours of closes against the price 24 hours ago (dashed): the area between them tinted by direction, the latest close a live knob. */
-function marketSpark(values, dir) {
+function marketSpark(values, dir, tag) {
   const v = (values || []).filter(isNum);
-  if (v.length < 2) return '<svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="20" y2="20" class="ms-base" vector-effect="non-scaling-stroke"/></svg>';
+  if (v.length < 2) return '<div class="ms-plot"><svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="20" y2="20" class="ms-base" vector-effect="non-scaling-stroke"/></svg></div>' + (tag ? '<span class="ms-tag" style="top:50%">' + tag + "</span>" : "");
   const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
   const Y = (y) => 36 - ((y - lo) / span) * 32;
   const pts = v.map((y, i) => (i / (v.length - 1) * 100).toFixed(2) + "," + Y(y).toFixed(2));
   const by = Y(v[0]).toFixed(2);
   const lastY = Y(v[v.length - 1]);
-  return '<svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">' +
+  const kY = lastY / 40 * 100, bY = Y(v[0]) / 40 * 100;
+  return '<div class="ms-plot"><svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">' +
     '<polygon class="ms-fill ' + dir + '" points="0,' + by + " " + pts.join(" ") + " 100," + by + '"/>' +
     '<line class="ms-base" x1="0" x2="100" y1="' + by + '" y2="' + by + '" vector-effect="non-scaling-stroke"/>' +
     '<polyline class="ms-line ' + dir + '" points="' + pts.join(" ") + '" vector-effect="non-scaling-stroke"/></svg>' +
     // the latest close: a ringed knob; pointing along the line reads any earlier price
-    '<i class="ms-knob ' + dir + '" style="top:' + (lastY / 40 * 100).toFixed(2) + '%"></i>' +
-    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span>';
+    '<i class="ms-knob ' + dir + '" style="top:' + kY.toFixed(2) + '%"></i>' +
+    // r19: the 24h move is measured, not just stated: a bracket from the dashed line (24h ago) to the knob (now),
+    // and the change pill sits at the knob's height, so the dot's height has its meaning written beside it
+    '<i class="ms-delta" aria-hidden="true" style="top:' + Math.min(kY, bY).toFixed(2) + "%;height:" + Math.abs(kY - bY).toFixed(2) + '%"></i>' +
+    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span></div>' +
+    (tag ? '<span class="ms-tag" style="top:clamp(12px,' + kY.toFixed(2) + '%,calc(100% - 12px))">' + tag + "</span>" : "");
 }
 /** Which trades the lower sections speak about: the replay until the live fund is a day old (the same rule as the timeline). */
 function tradeKind() {
@@ -1370,16 +1380,18 @@ function renderMarkets() {
       '<span class="pr" title="' + esc(fTitle) + '"><span class="price num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
       '<i class="tick-arw" aria-hidden="true"></i></span>';
     // the price's own move stays neutral (arrow and sign, no colour): green and coral on this card belong to the robots
-    const chgHtml = isNum(ch) ? '<span class="chg" title="Price change over the last 24 hours">' + arrow(direction(ch, 2)) + esc(signedPct(ch)) + '<small>24h</small></span>' : "";
+    const chgHtml = "";
+    const chgTag = isNum(ch) ? '<span class="chg" title="Price change over the last 24 hours: now (the dot) against 24 hours ago (the dashed line)">' + arrow(direction(ch, 2)) + esc(signedPct(ch)) + '<small>24h</small></span>' : "";
     const ref = mk.reference;
     // the robots on this market over the same period as the trades: the link back to "did they beat holding?"
     const net = nets[mk.symbol];
     const robTitle = "Realized by the robots on " + coinName(mk.symbol) + " over the " + (kind === "live" ? "paper fund's life" : "7-day replay");
     // the robots' result on this market leads the card, top right, in the section headline's colour
     const ndir = isNum(net) ? direction(net, 0) : "none";
+    const mild = isNum(net) && Math.abs(net) / netReach < 0.35 ? " mild" : "";
     const robHtml = isNum(net)
-      ? '<span class="rob ' + ndir + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="rob-w">Robots</span><b>' + arrow(ndir) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>" +
-        '<i class="rob-bar ' + ndir + '" aria-hidden="true"><i style="width:' + Math.max(3, (Math.abs(net) / netReach) * 100).toFixed(1) + '%"></i></i>' +
+      ? '<span class="rob ' + ndir + mild + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="rob-w">Robots</span><b>' + arrow(ndir) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>" +
+        '<i class="rob-bar ' + ndir + mild + '" aria-hidden="true"><i style="width:' + Math.max(3, (Math.abs(net) / netReach) * 100).toFixed(1) + '%"></i></i>' +
         '<span class="rob-sh" title="This market\'s share of everything the robots realized">' + esc(fmtNum((Math.abs(net) / netAbs) * 100, 0, 0)) + "% of total</span>"
       : '<span class="rob none" title="No closed trades on this market in the period">' + BOT_SVG + '<span class="rob-w">Robots</span><b>\u2013</b></span><i class="rob-bar none" aria-hidden="true"></i>';
     let foot = "";
@@ -1394,7 +1406,7 @@ function renderMarkets() {
       sp = '<div class="warm">' + icon("warmup", 28, " data-still") + '<div class="b"><i style="width:' + Math.max(3, Math.min(100, w.pct || 0)).toFixed(0) + '%"></i></div></div>';
     } else {
       // the price line in its own 24h direction (R07); the robots' result sits apart, under the rule
-      sp = marketSpark(spark, "nt");
+      sp = marketSpark(spark, "nt", chgTag);
     }
     const idEl = card.querySelector(".mkt-id"), spEl = card.querySelector(".mkt-sp"), footEl = card.querySelector(".mkt-foot"), robEl = card.querySelector(".mkt-rob"), chgEl = card.querySelector(".mkt-chg");
     if (chgEl._html !== chgHtml) { chgEl.innerHTML = chgHtml; chgEl._html = chgHtml; }
@@ -1421,7 +1433,7 @@ function bindMarkets() {
     if (!sp) return;
     const card = sp.closest(".mkt"), v = card._spark || [];
     if (v.length < 2) return;
-    const r = sp.getBoundingClientRect();
+    const r = (sp.querySelector(".ms-plot") || sp).getBoundingClientRect();
     const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const i = Math.round(fx * (v.length - 1));
     const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
@@ -1577,7 +1589,8 @@ function timeline(kind) {
   list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
   ui.tlTrades = list;
   // results closer than this (in time) share one stem: their net result
-  const minGap = ((narrowQuery.matches ? 7 : 8) / trackWidth()) * span;
+  // (r19: 12 px on a desktop, so the strip reads as an even row of bars rather than a scatter of overlapping marks)
+  const minGap = ((narrowQuery.matches ? 8 : 12) / trackWidth()) * span;
   // every closed trade is a stem from its row's line: up for a profit, down for a loss, its length the dollars
   // (one scale for every row), tipped with an arrowhead, so the trades that mattered stand out and sign never rests on colour
   const sells = list.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
@@ -1595,17 +1608,18 @@ function timeline(kind) {
   }
   const all = Object.values(groupsBy).flat();
   const maxPnl = Math.max(1, ...all.map((g) => Math.abs(g.pnl)));
-  const H = narrowQuery.matches ? 18 : 24;
-  const stemH = (v) => Math.round(5 + H * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
-  // the one result worth naming: the biggest, labelled at its tip
-  const top = all.slice().sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl))[0];
+  const H = narrowQuery.matches ? 16 : 19;
+  const stemH = (v) => Math.round(4 + H * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
   let rows = "";
+  const ticks = tickTimes(t0, t1, narrowQuery.matches ? 3 : 4);
+  // r19: each day rule runs up through every row, so the bars group by day instead of floating free
+  const dayRules = ticks.map((x) => '<i class="tl-day" style="left:' + X(x.t) + '"></i>').join("");
   for (const sym of syms) {
     const mine = list.filter((t) => t.symbol === sym);
     const closed = mine.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
     const net = closed.reduce((a, t) => a + t.realized_pnl, 0);
     const wins = closed.filter((t) => t.realized_pnl > 0).length;
-    let track = '<i class="tl-line"></i>';
+    let track = dayRules + '<i class="tl-line"></i>';
     for (const g of groupsBy[sym]) {
       const mid = (g.t0 + g.t1) / 2, res = direction(g.pnl, 2), h = stemH(g.pnl);
       const one = g.items.length === 1;
@@ -1613,18 +1627,16 @@ function timeline(kind) {
         : g.items.length + " sells in " + coinName(sym) + " around " + fullTime(mid) + ", " + money(g.pnl, { sign: true }) + " realized";
       const data = one ? ' data-i="' + list.indexOf(g.items[0]) + '"' : ' data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '"';
       track += '<button type="button" class="tl-m stem ' + res + '" style="left:' + X(mid) + ";--h:" + h + 'px"' + data + ' aria-label="' + esc(label) + '"></button>';
-      if (g === top && res !== "flat") {
-        const fx = (mid - t0) / span;
-        track += '<span class="tl-ann ' + res + (fx > 0.8 ? " flip" : "") + '" style="left:' + X(mid) + ";--h:" + h + 'px" aria-hidden="true"><b>' + arrow(res) + esc(money(g.pnl, { sign: true, dp: 0 })) + "</b> " + (res === "down" ? "biggest loss" : "biggest win") + "</span>";
-      }
     }
     const idTitle = coinName(sym) + (closed.length ? ": " + wins + " of " + closed.length + " closed trades made money, " + money(net, { sign: true, dp: 0 }) + " realized" : "");
     // each row answers the heading's question for its market: the share of its closed trades that made money
-    const winHtml = '<span class="tl-net" title="' + esc(idTitle) + '">' + (closed.length ? "<b>" + esc(fmtNum((wins / closed.length) * 100, 0, 0)) + "%</b> won" : "\u2013") + "</span>";
+    // r19: under the share, the row's closed trades as one split bar (won, then lost), so the figure has its picture
+    const wp = closed.length ? (wins / closed.length) * 100 : 0;
+    const winHtml = '<span class="tl-net" title="' + esc(idTitle) + '">' + (closed.length ? "<span class=\"tn\"><b>" + esc(fmtNum(wp, 0, 0)) + "%</b> won</span>" +
+      '<i class="tl-split" aria-hidden="true"><i class="w" style="width:' + wp.toFixed(1) + '%"></i></i>' : "\u2013") + "</span>";
     rows += '<div class="tl-row"><div class="tl-id" title="' + esc(idTitle) + '">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-badge data-fit="0.84"') + '<span class="sr-only">' + esc(idTitle) + "</span>" +
       '</div><div class="tl-track">' + track + "</div>" + winHtml + "</div>";
   }
-  const ticks = tickTimes(t0, t1, narrowQuery.matches ? 3 : 4);
   const axis = '<div class="tl-axis"><span class="tl-gut"></span><div class="tl-ax">' + ticks.map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
     (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
   const play = '<div class="tl-play" hidden aria-hidden="true"><i class="tp-line"></i><i class="tp-knob"></i><span class="tp-flag num"></span></div>';
@@ -1735,8 +1747,8 @@ function renderActivity() {
     (partial ? "latest <b>" + esc(fmtNum(shown, 0, 0)) + "</b> of " + esc(fmtNum(st.trades, 0, 0)) + " trades"
       : "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades") + "</span>" : "";
   if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
-  const key = ui.tab === "log" ? "" : '<span title="A closed trade that made money"><i class="k stem up"></i>Profit</span><span title="A closed trade that lost money"><i class="k stem down"></i>Loss</span>' +
-    '<span title="The longer the stem, the more dollars"><i class="k scale"><i></i><i></i><i></i></i>Size in $</span>';
+  // r19: two keys, each a bar and its arrow; the bar's length (dollars) is told by every bar's tooltip
+  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>";
   setHtml($("act-key"), key);
   let html = "", total = 0;
   if (ui.tab === "log") {
@@ -1794,6 +1806,8 @@ function bindActivity() {
 function renderFooter() {
   const d = ui.data;
   $("footer-src").textContent = d.mode === "demo" ? "Demo: synthetic prices" : "Kraken, Coinbase, Swissquote prices";
+  const fi = $("f-ico");
+  if (fi && !fi.firstChild) { fi.innerHTML = icon("paper", 112, ' data-still data-fit="0.9"'); watchIcons(fi); }
   // the version and start time stay one hover away
   $("footer-meta").textContent = "";
   $("footer-src").title = "v" + (d.version || "?") + (d.account && d.account.inception ? ", fund started " + fullTime(d.account.inception) : "");
