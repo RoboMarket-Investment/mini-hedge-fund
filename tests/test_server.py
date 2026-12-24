@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hedgefund import server  # noqa: E402
 
-PAGE_FILES = ("index.html", "app.js", "scene.js", "app.css")
+PAGE_FILES = ("index.html", "app.js", "scene.js", "columns.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
@@ -275,6 +275,7 @@ class PageAndJsonTests(ServerTestCase):
             "/static/app.css": "text/css",
             "/static/app.js": "text/javascript",
             "/static/scene.js": "text/javascript",
+            "/static/columns.js": "text/javascript",
             "/static/vendor/three.module.min.js": "text/javascript",
         }
         icons = sorted((Path(server.STATIC_DIR) / "assets" / "icons").glob("*"))

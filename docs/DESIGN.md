@@ -38,7 +38,7 @@ hedgefund/backtest.py        # replay strategies over candles -> result dict
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
 hedgefund/server.py          # ThreadingHTTPServer: dashboard + JSON + SSE
-hedgefund/static/index.html  # the dashboard (single file, vanilla JS, inline CSS, SVG charts)
+hedgefund/static/index.html  # the dashboard (vanilla JS: app.js, app.css; scene.js draws the hero, columns.js the strategy and market columns)
 tests/test_*.py              # unittest, offline only (fixtures, no network)
 .github/workflows/ci.yml
 README.md, LICENSE, pyproject.toml, .gitignore, docs/DESIGN.md

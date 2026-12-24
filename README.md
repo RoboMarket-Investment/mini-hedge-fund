@@ -56,11 +56,12 @@ Within about 10 seconds:
    to warm up the averages; it grows to 7 days as the saved candle history builds up.
 3. **A live paper fund** with $10,000 that keeps trading forward, checking prices every minute.
    This is the honest test: does the replay hold up on prices it has never seen?
-4. **Strategy cards** with profit or loss, win rate, number of trades, and the replay result beside
-   the live result.
-5. **Market cards** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
-   from the candle 24 hours back, the same way for every source), a small chart, and what each
-   strategy currently sees ("Trend: up", "z-score -0.4: near average").
+4. **How many robots beat holding.** Buy-and-hold is one column, each strategy another, and the gap
+   between them is drawn and labelled. Press a column to race that strategy alone against holding;
+   its (i) shows how it works, its win rate, its trades and its live result.
+5. **What the robots made or lost on each market**, hung from one $0 line for BTC, ETH, SOL and GOLD,
+   under the market's price, its change over the last 24 hours (measured from the candle 24 hours
+   back, the same way for every source) and a small chart. Press a market to see its trades.
 6. **Open positions, a trade list** with the reason for every trade (download as CSV), and an
    activity feed.
 
