@@ -15,8 +15,9 @@
   --accent-ink: #6fd9cb;
   --accent-soft: rgba(31, 158, 144, 0.16);
   --hold: #8d99a1;
-  --hold-line: #aeb9be;
-  --gap-a: 0.24;                 /* the chart's gap fill at the fund line (r19: one step stronger, the gap is the chart's message) */
+  --hold-line: #c2cbcf;
+  --gap-a: 0.3;
+  --gap-c: #ff5a6a;               /* r20: a pinker red, so the gap reads as red on charcoal rather than brown */                 /* the chart's gap fill at the fund line (r19: one step stronger, the gap is the chart's message) */
   --fund: #3fbcae;               /* the fund: its tower's teal, its line, its swatch */
   --up: #3fcf8e;
   --up-soft: rgba(63, 207, 142, 0.13);
@@ -67,7 +68,7 @@
     --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
     --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
     --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-    --hold: #8f9ca3; --hold-line: #8b989f; --gap-a: 0.11; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #cc3f3b; --down-soft: rgba(204, 63, 59, 0.09); --down-hero: #dc4640;
+    --hold: #8f9ca3; --hold-line: #7d8b93; --gap-a: 0.2; --gap-c: #e0474f; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #c8483f; --down-soft: rgba(200, 72, 63, 0.09); --down-hero: #e0554c;
     --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
     --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
     --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -83,7 +84,7 @@
   --page: #f1f2f3; --card: #fafbfb; --card-2: #f3f5f5; --raised: #ffffff; --tile: #eceff0; --line: #e1e5e6; --line-2: #cfd6d8;
   --text: #0f1a1b; --text-2: #4b5860; --text-3: #5b6670;
   --accent: #1f5a5e; --accent-ink: #1f6e70; --accent-soft: rgba(31, 90, 94, 0.1);
-  --hold: #8f9ca3; --hold-line: #8b989f; --gap-a: 0.11; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #cc3f3b; --down-soft: rgba(204, 63, 59, 0.09); --down-hero: #dc4640;
+  --hold: #8f9ca3; --hold-line: #7d8b93; --gap-a: 0.2; --gap-c: #e0474f; --fund: #15807a; --up: #12824c; --up-soft: rgba(18, 130, 76, 0.1); --down: #c8483f; --down-soft: rgba(200, 72, 63, 0.09); --down-hero: #e0554c;
   --warn: #8a5a00; --warn-soft: rgba(214, 150, 30, 0.13); --focus: #1f5a5e; --glow: rgba(31, 110, 112, 0.08);
   --scene-slab: #ffffff; --scene-slab-side: #c9d3d2; --scene-slab-line: #7f8f8e; --scene-slab-line-opacity: 0.55;
   --scene-fund: #4aaba2; --scene-fund-top: #ade3db; --scene-ridge: #1f5a5e; --scene-ridge-px: 1.6;
@@ -945,3 +946,133 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 @media (forced-colors: active) {
   .tip .row .sw, .sw, .tl-m, .o-tag b i { forced-color-adjust: none; }
 }
+
+/* ---------- r20: the trades as a win-loss strip per market (one evenly spaced bar per closed trade, in order) ---------- */
+.tl.ord { padding: 10px 22px 6px 18px; }
+.tl.ord .tl-row, .tl.ord .tl-axis { grid-template-columns: 44px minmax(0, 1fr) 118px; gap: 20px; }
+.tl.ord .tl-row { height: 66px; }
+.tl.ord .tl-track { cursor: ew-resize; }
+.tl.ord .tl-line { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.tl.ord .tl-m.stem { width: max(var(--bw, 8px), 10px); margin-left: calc(max(var(--bw, 8px), 10px) / -2); }
+.tl.ord .tl-m.stem::before { width: var(--bw, 8px); margin-left: calc(var(--bw, 8px) / -2); }
+.tl.ord .tl-m.stem.up::before { bottom: 1.5px; border-radius: 4px 4px 1.5px 1.5px; background: linear-gradient(180deg, color-mix(in srgb, var(--up) 100%, #fff 12%), var(--up)); }
+.tl.ord .tl-m.stem.down::before { top: 1.5px; border-radius: 1.5px 1.5px 4px 4px; background: linear-gradient(0deg, color-mix(in srgb, var(--down) 100%, #fff 8%), color-mix(in srgb, var(--down) 86%, transparent)); }
+.tl.ord .tl-m.stem.flat::before { top: -2px; height: 4px; border-radius: 2px; background: var(--text-3); }
+.tl.ord .tl-m.later { opacity: 0.18; transition: opacity 0.12s; }
+.tl.ord .tl-net { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.tl.ord .tl-net .tn { display: grid; gap: 3px; justify-items: start; min-width: 52px; }
+.tl.ord .tl-net .tn b { font-size: 20px; font-weight: 740; letter-spacing: -0.02em; line-height: 1; }
+.tl.ord .tl-net .tn span { font-size: 13px; font-weight: 600; color: var(--text-2); line-height: 1; }
+.wr { width: 34px; height: 34px; flex: none; }
+.wr circle { fill: none; stroke-width: 5; }
+.wr .wr-l { stroke: color-mix(in srgb, var(--down) 72%, transparent); }
+.wr .wr-w { stroke: var(--up); stroke-linecap: butt; }
+.tl.ord .tl-axis { height: 34px; }
+.tl-ax.ord { display: flex; align-items: center; gap: 12px; border-top: 0; padding-top: 6px; }
+.tl-ax.ord span { position: static; translate: none; font-size: 13px; font-weight: 620; color: var(--text-2); }
+.tl-ax.ord span::before { content: none; }
+.tl-ax.ord .ar { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 22%, transparent)); position: relative; }
+.tl-ax.ord .ar::after { content: ""; position: absolute; right: -1px; top: -3.5px; border: 4px solid transparent; border-left: 6px solid color-mix(in srgb, var(--text) 30%, transparent); border-right: 0; }
+.tl-key .sz { color: var(--text-3); }
+.tl-key .sz .k.scale i { background: var(--text-3); width: 4px; }
+@media (max-width: 640px) {
+  .tl.ord { padding: 26px 12px 2px 10px; }
+  .tl.ord .tl-row, .tl.ord .tl-axis { grid-template-columns: 34px minmax(0, 1fr) 62px; gap: 8px; }
+  .tl.ord .tl-row { height: 56px; }
+  .tl.ord .tl-net { gap: 5px; } .tl.ord .wr { display: none; }
+  .tl.ord .tl-net .tn b { font-size: 16px; } .tl.ord .tl-net .tn span { font-size: 11.5px; }
+  .tl-key .sz { display: none; }
+}
+
+/* ---------- r20: market tiles: a floating Blender coin, the price, the 24h move in the corner, an eased line ---------- */
+.mkt { grid-template-columns: 60px minmax(0, 1fr) auto; grid-template-areas: "coin id chg" "sp sp sp" "rob rob rob" "foot foot foot"; gap: 0 12px; padding: 16px 18px 16px 14px; }
+.mkt .tile { width: 60px; }
+.mkt .tile.coin.float .ico { filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35)); }
+.mkt .tile.float::before { left: 18%; right: 18%; bottom: 6%; height: 12%; }
+.mkt-chg { display: block; grid-area: chg; align-self: start; margin-top: 2px; }
+.mkt-chg .chg { height: 26px; font-size: 13px; color: var(--text); }
+.mkt-chg .chg.flat { color: var(--text-2); }
+.mkt-id .price { color: var(--text); font-size: 18px; }
+.mkt-sp { height: 58px; margin: 14px 0 0; }
+.ms-plot { right: 5px; }
+.ms-line { stroke-width: 2; stroke: color-mix(in srgb, var(--text) 78%, transparent); fill: none; }
+.ms-fill { fill-opacity: 1; }
+.ms-g0 { stop-color: var(--text); stop-opacity: 0.12; } .ms-g1 { stop-color: var(--text); stop-opacity: 0; }
+.ms-base { opacity: 0.45; }
+.ms-knob { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--text); color: var(--text); box-shadow: 0 0 0 2.5px var(--card); }
+.ms-knob::after { content: none; }
+.mkt-rob { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rob bar"; gap: 14px; margin: 14px 2px 0; padding-top: 14px; }
+.mkt-rob .rob-bar { height: 8px; border-radius: 4px; }
+.mkt-rob .rob-bar i { border-radius: 4px; }
+.mkt-rob .rob .rob-w { font-size: 13.5px; }
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .mkt .tile.coin.float .ico { filter: drop-shadow(0 5px 6px rgba(20, 50, 50, 0.16)); }
+}
+:root[data-theme="light"] .mkt .tile.coin.float .ico { filter: drop-shadow(0 5px 6px rgba(20, 50, 50, 0.16)); }
+@media (max-width: 640px) {
+  .mkt { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "coin id" "chg chg" "sp sp" "rob rob" "foot foot"; gap: 0 8px; padding: 12px 12px 10px 10px; }
+  .mkt .tile { width: 36px; }
+  .mkt-chg { margin-top: 8px; }
+  .mkt-chg .chg { height: 22px; font-size: 11.5px; }
+  .ms-plot { top: 0; right: 5px; }
+  .mkt-sp { height: 54px; margin-top: 8px; }
+  .mkt-rob { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rob" "bar"; gap: 8px; margin: 10px 0 0; padding-top: 10px; }
+}
+
+/* ---------- r20: robot cards: a larger lit pedestal for the Blender robot, one grouped fact strip ---------- */
+.strat { grid-template-columns: 150px minmax(0, 1fr); gap: 14px 24px; }
+.strat .tile.well { width: 150px; border-radius: 24px;
+  background: radial-gradient(64% 30% at 50% 86%, color-mix(in srgb, var(--fund) 46%, transparent), transparent 80%),
+    radial-gradient(90% 70% at 50% 8%, color-mix(in srgb, #ffe6c4 16%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--text) 9%, var(--tile)), var(--tile) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent), inset 0 -10px 22px -12px color-mix(in srgb, var(--fund) 55%, transparent), inset 0 0 0 1px var(--line-2), 0 14px 28px -16px rgba(0, 0, 0, 0.8); }
+.strat .tile.well .ico { filter: saturate(1.22) contrast(1.08) brightness(1.06) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35)); }
+.vbig { font-size: 44px; }
+.vbig small { font-size: 20px; }
+.ps { margin-bottom: 24px; }
+.ps-ax { font-size: 12.5px; color: var(--text-2); }
+.strat-foot { display: flex; gap: 0; padding: 0; margin-top: 4px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.strat-foot .mm { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; padding: 0 14px; }
+.strat-foot .mm + .mm { border-left: 1px solid var(--line); }
+.strat-foot .mm .mt { display: grid; gap: 3px; }
+.strat-foot .mm .mt b { font-size: 20px; line-height: 1; }
+.strat-foot .mm .mt span { font-size: 13px; line-height: 1; }
+.strat-foot .wr { width: 30px; height: 30px; }
+.strat-foot .mm > .gl { width: 22px; height: 22px; color: var(--text-2); }
+.mg { position: relative; width: 12px; height: 28px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; flex: none; }
+.mg i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--fund); }
+.sec { padding-top: 56px; }
+@media (max-width: 640px) {
+  .strat { grid-template-columns: 60px minmax(0, 1fr); }
+  .strat .tile.well { width: 60px; border-radius: 16px; }
+  .vbig { font-size: 40px; }
+  .strat-foot .mm { height: 50px; gap: 6px; padding: 0 6px; }
+  .strat-foot .mm .mt b { font-size: 16px; } .strat-foot .mm .mt span { font-size: 11.5px; }
+  .strat-foot .wr { width: 22px; height: 22px; } .strat-foot .mm > .gl { width: 16px; height: 16px; } .mg { width: 9px; height: 22px; }
+  .sec { padding-top: 84px; }
+}
+
+/* ---------- r20: one answer owns the colour: section headlines are neutral statements (the arrow keeps the sign) ---------- */
+.sec-h h2 { color: var(--text-2); font-weight: 600; }
+.sec-h h2 .fig, .sec-h h2 .fig.down, .sec-h h2 .fig.up { color: var(--text); }
+.sec-h h2 .fig.down .arw { color: var(--down); } .sec-h h2 .fig.up .arw { color: var(--up); }
+
+/* ---------- r20 hero polish: axis air, a grip that reads as a control, firmer light-theme controls ---------- */
+.sc-plot { margin-right: 56px; }
+.sc-ax { left: calc(100% + 16px); font-size: 12px; }
+.sc-ends { margin-right: 56px; font-size: 12px; }
+.sc-cur .grip { background: var(--accent); color: #fff; box-shadow: 0 0 0 2px var(--card), 0 4px 10px -4px rgba(0, 0, 0, 0.5); }
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .chips { border-color: var(--line-2); background: color-mix(in srgb, #ffffff 70%, transparent); box-shadow: none; }
+  :root:where(:not([data-theme="dark"])) .st-bar .seg, :root:where(:not([data-theme="dark"])) .play { background: #ffffff; border-color: #c3ccce; }
+  :root:where(:not([data-theme="dark"])) .st-bar .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; box-shadow: none; }
+  :root:where(:not([data-theme="dark"])) .play { color: var(--accent); }
+}
+:root[data-theme="light"] .chips { border-color: var(--line-2); background: color-mix(in srgb, #ffffff 70%, transparent); box-shadow: none; }
+:root[data-theme="light"] .st-bar .seg, :root[data-theme="light"] .play { background: #ffffff; border-color: #c3ccce; }
+:root[data-theme="light"] .st-bar .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; box-shadow: none; }
+:root[data-theme="light"] .play { color: var(--accent); }
+/* the price's own move stays neutral (arrow and sign carry it): green and coral on a market tile belong to the robots */
+.mkt-chg .chg.up, .mkt-chg .chg.down { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.mkt-chg .chg .arw { color: var(--text-2); }
+@media (max-width: 640px) { .tl.ord { padding-top: 10px; } }

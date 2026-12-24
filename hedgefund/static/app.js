@@ -718,8 +718,9 @@ function buildStrip() {
   // each day rule gets its date under the plot (axis ticks, like the % levels), clear of the start and Now labels
   const days = $("sc-days");
   if (days) setHtml(days, tickList.filter((x) => { const fx = (x.t - hero.t0) / (hero.t1 - hero.t0 || 1); return fx > 0.07 && fx < 0.94; })
-    // r19: on a phone the period's own ends are hidden, so the first day tick names its month
-    .map((x, i) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc(i === 0 && narrowQuery.matches && !/\d:\d/.test(x.label) ? dateFmt.format(x.t) : /^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
+    // r19: on a phone the period's own ends are hidden, so the first day tick names its month; r20: on a desktop
+    // every day tick names its month, so the axis reads one way from the start date to Now
+    .map((x, i) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc((!narrowQuery.matches || i === 0) && !/\d:\d/.test(x.label) ? dateFmt.format(x.t) : /^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
   const ticks = tickList.map((x) => {
     const tx = (((x.t - hero.t0) / span) * 1000).toFixed(1);
     return '<line class="tk" x1="' + tx + '" x2="' + tx + '" y1="0" y2="' + SVH + '"/>';
@@ -739,7 +740,7 @@ function buildStrip() {
   svg.setAttribute("viewBox", "0 0 1000 " + SVH);
   // the gap shades from faint at buy-and-hold's line to strongest at the fund's line: the fund is what fell behind (or pulled ahead)
   const grad = (id, c, top, bot) => '<linearGradient id="' + id + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:' + c + ';stop-opacity:' + top + '"/><stop offset="1" style="stop-color:' + c + ';stop-opacity:' + bot + '"/></linearGradient>';
-  svg.innerHTML = '<defs>' + grad("sc-gd", "var(--down)", 0.02, "var(--gap-a)") + grad("sc-gu", "var(--up)", "var(--gap-a)", 0.02) + '<clipPath id="sc-past"><rect id="sc-past-r" x="0" y="-4" width="1000" height="' + (SVH + 8) + '"/></clipPath>' +
+  svg.innerHTML = '<defs>' + grad("sc-gd", "var(--gap-c, var(--down))", 0.03, "var(--gap-a)") + grad("sc-gu", "var(--up)", "var(--gap-a)", 0.02) + '<clipPath id="sc-past"><rect id="sc-past-r" x="0" y="-4" width="1000" height="' + (SVH + 8) + '"/></clipPath>' +
     '<clipPath id="sc-fut"><rect id="sc-fut-r" x="1000" y="-4" width="0" height="' + (SVH + 8) + '"/></clipPath></defs>' +
     '<g clip-path="url(#sc-past)">' + body + '</g><g class="fut" clip-path="url(#sc-fut)">' + body + "</g>";
   hero.strip = { smp, Y };
@@ -1114,6 +1115,12 @@ function ring(pct) {
   return '<svg viewBox="0 0 18 18" aria-hidden="true"><circle class="tr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6"' + (has ? "" : ' stroke-dasharray="1.5 2.5"') + '/>' +
     '<circle class="pr" cx="9" cy="9" r="7" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" transform="rotate(-90 9 9)"/></svg>';
 }
+/** A market's won share as a ring: the won arc (profit colour) over a lost track (loss colour), so the split reads as a shape. */
+function winRing(pct) {
+  const C = 2 * Math.PI * 12, p = Math.max(0, Math.min(100, pct)), on = (C * p) / 100;
+  return '<svg class="wr" viewBox="0 0 32 32" aria-hidden="true"><circle class="wr-l" cx="16" cy="16" r="12"/>' +
+    (p > 0 ? '<circle class="wr-w" cx="16" cy="16" r="12" stroke-dasharray="' + on.toFixed(2) + " " + C.toFixed(2) + '" transform="rotate(-90 16 16)"/>' : "") + "</svg>";
+}
 /** A robot's closed trades in the period, oldest first. */
 function closedTrades(kind, sid) {
   return periodTrades(kind).filter((t) => t.strategy === sid && t.side === "sell" && isNum(t.realized_pnl))
@@ -1158,7 +1165,6 @@ function pnlPath(steps, sc) {
     '<line class="ps-zl" x1="0" x2="' + PS_W + '" y1="' + zy.toFixed(2) + '" y2="' + zy.toFixed(2) + '"/>' +
     '<path d="' + area + '" fill="url(#' + id + 'gu)" clip-path="url(#' + id + 'u)"/><path d="' + area + '" fill="url(#' + id + 'gd)" clip-path="url(#' + id + 'd)"/>' +
     '<path class="ps-ln" d="' + d + '"/></svg>' +
-    '<span class="ps-z' + (last.c < 0 ? " a" : " b") + '" style="top:' + (zy / PS_H * 100).toFixed(2) + '%" aria-hidden="true">$0</span>' +
     '<span class="ps-ax" aria-hidden="true"><span>' + esc(dateFmt.format(sc.t0)) + "</span><span>" + esc(dateFmt.format(sc.t1)) + "</span></span>" +
     '<i class="ps-knob ' + dir + '" style="left:' + (endX / PS_W * 100).toFixed(2) + "%;top:" + (prev / PS_H * 100).toFixed(2) + '%"></i>' +
     '<span class="ps-end ' + dir + (last.c < 0 ? " a" : " b") + '" style="top:' + (zy / PS_H * 100).toFixed(2) + '%">' + esc(money(last.c, { sign: true, dp: 0 })) + ' <small>realized</small></span>' +
@@ -1207,7 +1213,6 @@ function renderStrategies() {
     watchIcons(box);
   }
   ui.stratClosed = {};
-  const maxTrades = Math.max(1, ...rows.map((x) => (isNum(x.trades) ? x.trades : 0)));
   rows.forEach(({ s, r, ret, holdRet, vs, trades, winRate, closed, steps }) => {
     const card = document.getElementById("strat-" + s.id);
     if (!card) return;
@@ -1217,11 +1222,13 @@ function renderStrategies() {
     const exposure = isNum(s.exposure_pct) ? s.exposure_pct : 0;
     // three parallel facts, R04-style: a figure beside its word (r19: no bars, a bar on "45 trades" had no meaning)
     const tradesN = isNum(trades) ? trades : null;
-    const bar = () => "";
+    // r20: one grouped strip of three facts, each a small picture beside its figure: a won ring, the trade count's
+    // arrows, a fill gauge for the money in the market now
+    const gauge = (p) => '<i class="mg" aria-hidden="true"><i style="height:' + Math.max(0, Math.min(100, p)).toFixed(0) + '%"></i></i>';
     const meta = [
-      '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '"><span class="mt"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b><span>trades won</span></span>" + bar(winRate) + "</span>",
-      '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period") + '"><span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span>" + bar(tradesN == null ? 0 : (tradesN / maxTrades) * 100, "n") + "</span>",
-      '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now, the rest is cash") + '"><span class="mt"><b>' + esc(fmtNum(exposure, 0, 0)) + "%</b><span>invested now</span></span>" + bar(exposure, "x") + "</span>",
+      '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '">' + (isNum(winRate) ? winRing(winRate) : "") + '<span class="mt"><b>' + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b><span>won</span></span></span>",
+      '<span class="mm" title="' + esc((tradesN == null ? "No" : tradesN) + " trades in this period") + '">' + SWAP_SVG + '<span class="mt"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b><span>trades</span></span></span>",
+      '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now, the rest is cash") + '">' + gauge(exposure) + '<span class="mt"><b>' + esc(fmtNum(exposure, 0, 0)) + "%</b><span>invested</span></span></span>",
     ].join("");
     const head = '<h3>' + esc(plainName(s)) + '</h3><button type="button" class="info" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works" title="How it works">' + INFO_SVG + "</button>" +
       '<button type="button" class="solo-btn" data-solo="' + esc(s.id) + '" title="Race it alone against buy-and-hold" aria-label="Show ' + esc(plainName(s)) + ' alone in the race"' + (isNum(ret) ? "" : " disabled") + ">" + PLAY_SVG + "<span>Race vs hold</span></button>";
@@ -1290,27 +1297,49 @@ function bindStrategies() {
 }
 
 // ---------- markets ----------
-/** 24 hours of closes against the price 24 hours ago (dashed): the area between them tinted by direction, the latest close a live knob. */
-function marketSpark(values, dir, tag) {
+/** A price series eased for a 300 px tile: a centred moving average, so a 15-minute jitter does not read as the trend. */
+function smoothSeries(v, k) {
+  if (v.length < 5) return v.slice();
+  const out = [];
+  for (let i = 0; i < v.length; i++) {
+    let a = 0, n = 0;
+    for (let j = Math.max(0, i - k); j <= Math.min(v.length - 1, i + k); j++) { a += v[j]; n++; }
+    out.push(a / n);
+  }
+  out[0] = v[0]; out[v.length - 1] = v[v.length - 1];
+  return out;
+}
+/** A smooth path through points (Catmull-Rom as cubic Beziers). */
+function smoothPath(p) {
+  let d = "M" + p[0][0].toFixed(2) + "," + p[0][1].toFixed(2);
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], e = p[Math.min(p.length - 1, i + 2)];
+    d += " C" + (b[0] + (c[0] - a[0]) / 6).toFixed(2) + "," + (b[1] + (c[1] - a[1]) / 6).toFixed(2) + " " + (c[0] - (e[0] - b[0]) / 6).toFixed(2) + "," + (c[1] - (e[1] - b[1]) / 6).toFixed(2) + " " + c[0].toFixed(2) + "," + c[1].toFixed(2);
+  }
+  return d;
+}
+/**
+ * 24 hours of closes (eased) against the price 24 hours ago (dashed): a soft area under the line and the latest
+ * close a small dot. r20: the 24h figure moved to the card's corner, so the line has the tile's full width.
+ */
+function marketSpark(values) {
   const v = (values || []).filter(isNum);
-  if (v.length < 2) return '<div class="ms-plot"><svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="20" y2="20" class="ms-base" vector-effect="non-scaling-stroke"/></svg></div>' + (tag ? '<span class="ms-tag" style="top:50%">' + tag + "</span>" : "");
-  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
-  const Y = (y) => 36 - ((y - lo) / span) * 32;
-  const pts = v.map((y, i) => (i / (v.length - 1) * 100).toFixed(2) + "," + Y(y).toFixed(2));
-  const by = Y(v[0]).toFixed(2);
-  const lastY = Y(v[v.length - 1]);
-  const kY = lastY / 40 * 100, bY = Y(v[0]) / 40 * 100;
+  if (v.length < 2) return '<div class="ms-plot"><svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="20" y2="20" class="ms-base" vector-effect="non-scaling-stroke"/></svg></div>';
+  const sm = smoothSeries(v, 3);
+  const lo = Math.min(...sm), hi = Math.max(...sm), span = hi - lo || 1;
+  const Y = (y) => 35 - ((y - lo) / span) * 30;
+  const pts = sm.map((y, i) => [(i / (sm.length - 1)) * 100, Y(y)]);
+  const line = smoothPath(pts);
+  const by = Math.max(2, Math.min(38, Y(v[0])));
+  const id = "mg" + Math.random().toString(36).slice(2, 7);
+  const kY = (pts[pts.length - 1][1] / 40) * 100;
   return '<div class="ms-plot"><svg class="ms-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">' +
-    '<polygon class="ms-fill ' + dir + '" points="0,' + by + " " + pts.join(" ") + " 100," + by + '"/>' +
-    '<line class="ms-base" x1="0" x2="100" y1="' + by + '" y2="' + by + '" vector-effect="non-scaling-stroke"/>' +
-    '<polyline class="ms-line ' + dir + '" points="' + pts.join(" ") + '" vector-effect="non-scaling-stroke"/></svg>' +
-    // the latest close: a ringed knob; pointing along the line reads any earlier price
-    '<i class="ms-knob ' + dir + '" style="top:' + kY.toFixed(2) + '%"></i>' +
-    // r19: the 24h move is measured, not just stated: a bracket from the dashed line (24h ago) to the knob (now),
-    // and the change pill sits at the knob's height, so the dot's height has its meaning written beside it
-    '<i class="ms-delta" aria-hidden="true" style="top:' + Math.min(kY, bY).toFixed(2) + "%;height:" + Math.abs(kY - bY).toFixed(2) + '%"></i>' +
-    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span></div>' +
-    (tag ? '<span class="ms-tag" style="top:clamp(12px,' + kY.toFixed(2) + '%,calc(100% - 12px))">' + tag + "</span>" : "");
+    '<defs><linearGradient id="' + id + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="ms-g0"/><stop offset="1" class="ms-g1"/></linearGradient></defs>' +
+    '<path class="ms-fill" style="fill:url(#' + id + ')" d="' + line + ' L100,40 L0,40 Z"/>' +
+    '<line class="ms-base" x1="0" x2="100" y1="' + by.toFixed(2) + '" y2="' + by.toFixed(2) + '" vector-effect="non-scaling-stroke"/>' +
+    '<path class="ms-line" d="' + line + '" vector-effect="non-scaling-stroke"/></svg>' +
+    '<i class="ms-knob" style="top:' + kY.toFixed(2) + '%"></i>' +
+    '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span></div>';
 }
 /** Which trades the lower sections speak about: the replay until the live fund is a day old (the same rule as the timeline). */
 function tradeKind() {
@@ -1354,7 +1383,7 @@ function renderMarkets() {
   const ids = markets.map((m) => m.symbol).join(",");
   if (box._ids !== ids) {
     box.innerHTML = markets.map((mk) => '<article class="mkt card lift" id="mkt-' + esc(mk.symbol) + '" data-coin="' + esc(mk.symbol) + '" tabindex="0" aria-label="' + esc(mk.display || mk.symbol) + '">' +
-      '<div class="tile coin well" data-glyph="' + esc(coinName(mk.symbol)) + '">' + icon(COIN_ICONS[mk.symbol] || "empty", 128, ' data-still data-hover data-fit="0.78"') + '</div><div class="mkt-id"></div><div class="mkt-chg"></div><div class="mkt-sp"></div><div class="mkt-rob"></div><div class="mkt-foot"></div></article>').join("") ||
+      '<div class="tile coin float" data-glyph="' + esc(coinName(mk.symbol)) + '">' + icon(COIN_ICONS[mk.symbol] || "empty", 128, ' data-still data-hover data-fit="0.9"') + '</div><div class="mkt-id"></div><div class="mkt-chg"></div><div class="mkt-sp"></div><div class="mkt-rob"></div><div class="mkt-foot"></div></article>').join("") ||
       '<div class="card empty">' + icon("warmup", 84) + "<span>Waiting for prices</span></div>";
     box._ids = ids;
     watchIcons(box);
@@ -1364,6 +1393,7 @@ function renderMarkets() {
     if (!card) return;
     const spark = mk.sparkline || [];
     card._spark = spark.filter(isNum);
+    card._sm = smoothSeries(card._spark, 3);
     const ch = mk.change_24h_pct;
     const dir = isNum(ch) ? direction(ch, 2) : (spark.length >= 2 ? direction(spark[spark.length - 1] - spark[0], 6) : "flat");
     const src = mk.source || "";
@@ -1380,8 +1410,9 @@ function renderMarkets() {
       '<span class="pr" title="' + esc(fTitle) + '"><span class="price num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
       '<i class="tick-arw" aria-hidden="true"></i></span>';
     // the price's own move stays neutral (arrow and sign, no colour): green and coral on this card belong to the robots
-    const chgHtml = "";
-    const chgTag = isNum(ch) ? '<span class="chg" title="Price change over the last 24 hours: now (the dot) against 24 hours ago (the dashed line)">' + arrow(direction(ch, 2)) + esc(signedPct(ch)) + '<small>24h</small></span>' : "";
+    // r20: one decimal, and a move under 0.05% says "flat" rather than a meaningless "-0.00%"
+    const cdir = isNum(ch) ? direction(ch, 1) : "flat";
+    const chgHtml = isNum(ch) ? '<span class="chg ' + cdir + '" title="Price change over the last 24 hours: now (the dot) against 24 hours ago (the dashed line)">' + arrow(cdir) + esc(cdir === "flat" ? "Flat" : signedPct(ch, 1)) + '<small>24h</small></span>' : "";
     const ref = mk.reference;
     // the robots on this market over the same period as the trades: the link back to "did they beat holding?"
     const net = nets[mk.symbol];
@@ -1391,8 +1422,7 @@ function renderMarkets() {
     const mild = isNum(net) && Math.abs(net) / netReach < 0.35 ? " mild" : "";
     const robHtml = isNum(net)
       ? '<span class="rob ' + ndir + mild + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="rob-w">Robots</span><b>' + arrow(ndir) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>" +
-        '<i class="rob-bar ' + ndir + mild + '" aria-hidden="true"><i style="width:' + Math.max(3, (Math.abs(net) / netReach) * 100).toFixed(1) + '%"></i></i>' +
-        '<span class="rob-sh" title="This market\'s share of everything the robots realized">' + esc(fmtNum((Math.abs(net) / netAbs) * 100, 0, 0)) + "% of total</span>"
+        '<i class="rob-bar ' + ndir + mild + '" aria-hidden="true" title="' + esc(fmtNum((Math.abs(net) / netAbs) * 100, 0, 0)) + '% of everything the robots realized"><i style="width:' + Math.max(3, (Math.abs(net) / netReach) * 100).toFixed(1) + '%"></i></i>'
       : '<span class="rob none" title="No closed trades on this market in the period">' + BOT_SVG + '<span class="rob-w">Robots</span><b>\u2013</b></span><i class="rob-bar none" aria-hidden="true"></i>';
     let foot = "";
     if (ref) {
@@ -1406,7 +1436,7 @@ function renderMarkets() {
       sp = '<div class="warm">' + icon("warmup", 28, " data-still") + '<div class="b"><i style="width:' + Math.max(3, Math.min(100, w.pct || 0)).toFixed(0) + '%"></i></div></div>';
     } else {
       // the price line in its own 24h direction (R07); the robots' result sits apart, under the rule
-      sp = marketSpark(spark, "nt", chgTag);
+      sp = marketSpark(spark);
     }
     const idEl = card.querySelector(".mkt-id"), spEl = card.querySelector(".mkt-sp"), footEl = card.querySelector(".mkt-foot"), robEl = card.querySelector(".mkt-rob"), chgEl = card.querySelector(".mkt-chg");
     if (chgEl._html !== chgHtml) { chgEl.innerHTML = chgHtml; chgEl._html = chgHtml; }
@@ -1436,8 +1466,9 @@ function bindMarkets() {
     const r = (sp.querySelector(".ms-plot") || sp).getBoundingClientRect();
     const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const i = Math.round(fx * (v.length - 1));
-    const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
-    const y = (36 - ((v[i] - lo) / span) * 32) / 40 * 100;
+    const sm = card._sm && card._sm.length === v.length ? card._sm : v;
+    const lo = Math.min(...sm), hi = Math.max(...sm), span = hi - lo || 1;
+    const y = (35 - ((sm[i] - lo) / span) * 30) / 40 * 100;
     const x = (i / (v.length - 1)) * 100;
     const cur = sp.querySelector(".ms-cur"), flag = sp.querySelector(".ms-flag");
     if (!cur || !flag) return;
@@ -1588,62 +1619,67 @@ function timeline(kind) {
   const syms = (d.markets || []).map((m) => m.symbol);
   list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
   ui.tlTrades = list;
-  // results closer than this (in time) share one stem: their net result
-  // (r19: 12 px on a desktop, so the strip reads as an even row of bars rather than a scatter of overlapping marks)
-  const minGap = ((narrowQuery.matches ? 8 : 12) / trackWidth()) * span;
-  // every closed trade is a stem from its row's line: up for a profit, down for a loss, its length the dollars
-  // (one scale for every row), tipped with an arrowhead, so the trades that mattered stand out and sign never rests on colour
+  // r20: a win-loss strip per market (Tufte): its closed trades in order, oldest to newest, one evenly spaced bar
+  // each, up for a profit and down for a loss, the bar's length its dollars on one scale for every row. Even
+  // spacing fills the row, so the eye reads the red/green balance (the heading's question) without hunting for
+  // marks on an empty time axis. Rows denser than one bar per 9 px merge neighbours into one bar (their net).
   const sells = list.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
+  const tw = trackWidth();
   const groupsBy = {};
   for (const sym of syms) {
+    const mine = sells.filter((t) => t.symbol === sym);
+    const per = Math.max(1, Math.ceil(mine.length / Math.max(1, Math.floor(tw / 9))));
     const groups = [];
-    for (const t of sells) {
-      if (t.symbol !== sym) continue;
-      const ms = toMs(t.time);
-      const g = groups[groups.length - 1];
-      if (g && ms - g.t0 < minGap) { g.items.push(t); g.t1 = ms; } else groups.push({ t0: ms, t1: ms, items: [t] });
+    for (let i = 0; i < mine.length; i += per) {
+      const items = mine.slice(i, i + per);
+      groups.push({ items, t0: toMs(items[0].time), t1: toMs(items[items.length - 1].time), pnl: items.reduce((x, t) => x + t.realized_pnl, 0) });
     }
-    groups.forEach((g) => { g.pnl = g.items.reduce((x, t) => x + t.realized_pnl, 0); });
     groupsBy[sym] = groups;
   }
   const all = Object.values(groupsBy).flat();
   const maxPnl = Math.max(1, ...all.map((g) => Math.abs(g.pnl)));
-  const H = narrowQuery.matches ? 16 : 19;
-  const stemH = (v) => Math.round(4 + H * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
+  const H = narrowQuery.matches ? 15 : 23;
+  const stemH = (v) => Math.round(5 + H * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
   let rows = "";
-  const ticks = tickTimes(t0, t1, narrowQuery.matches ? 3 : 4);
-  // r19: each day rule runs up through every row, so the bars group by day instead of floating free
-  const dayRules = ticks.map((x) => '<i class="tl-day" style="left:' + X(x.t) + '"></i>').join("");
   for (const sym of syms) {
-    const mine = list.filter((t) => t.symbol === sym);
-    const closed = mine.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
+    const closed = sells.filter((t) => t.symbol === sym);
     const net = closed.reduce((a, t) => a + t.realized_pnl, 0);
     const wins = closed.filter((t) => t.realized_pnl > 0).length;
-    let track = dayRules + '<i class="tl-line"></i>';
-    for (const g of groupsBy[sym]) {
+    const groups = groupsBy[sym], n = groups.length;
+    // one bar width for the whole strip: the densest row sets it, so bars compare like for like across rows
+    let track = '<i class="tl-line"></i>';
+    groups.forEach((g, i) => {
       const mid = (g.t0 + g.t1) / 2, res = direction(g.pnl, 2), h = stemH(g.pnl);
       const one = g.items.length === 1;
       const label = one ? "Sold " + coinName(sym) + ", " + fullTime(g.items[0].time) + ", " + money(g.pnl, { sign: true })
         : g.items.length + " sells in " + coinName(sym) + " around " + fullTime(mid) + ", " + money(g.pnl, { sign: true }) + " realized";
       const data = one ? ' data-i="' + list.indexOf(g.items[0]) + '"' : ' data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '"';
-      track += '<button type="button" class="tl-m stem ' + res + '" style="left:' + X(mid) + ";--h:" + h + 'px"' + data + ' aria-label="' + esc(label) + '"></button>';
-    }
+      track += '<button type="button" class="tl-m stem ' + res + '" style="left:' + (((i + 0.5) / n) * 100).toFixed(3) + "%;--h:" + h + 'px" data-t="' + Math.round(mid) + '"' + data + ' aria-label="' + esc(label) + '"></button>';
+    });
     const idTitle = coinName(sym) + (closed.length ? ": " + wins + " of " + closed.length + " closed trades made money, " + money(net, { sign: true, dp: 0 }) + " realized" : "");
-    // each row answers the heading's question for its market: the share of its closed trades that made money
-    // r19: under the share, the row's closed trades as one split bar (won, then lost), so the figure has its picture
+    // each row answers the heading's question for its market: the share of its closed trades that made money,
+    // as a ring (won arc over a lost track) beside its figure
     const wp = closed.length ? (wins / closed.length) * 100 : 0;
-    const winHtml = '<span class="tl-net" title="' + esc(idTitle) + '">' + (closed.length ? "<span class=\"tn\"><b>" + esc(fmtNum(wp, 0, 0)) + "%</b> won</span>" +
-      '<i class="tl-split" aria-hidden="true"><i class="w" style="width:' + wp.toFixed(1) + '%"></i></i>' : "\u2013") + "</span>";
+    const winHtml = '<span class="tl-net" title="' + esc(idTitle) + '">' + (closed.length ? winRing(wp) + '<span class="tn"><b>' + esc(fmtNum(wp, 0, 0)) + "%</b><span>" + esc(wins + " of " + closed.length) + "</span></span>" : "\u2013") + "</span>";
     rows += '<div class="tl-row"><div class="tl-id" title="' + esc(idTitle) + '">' + icon(COIN_ICONS[sym] || "empty", 64, ' data-still data-badge data-fit="0.84"') + '<span class="sr-only">' + esc(idTitle) + "</span>" +
-      '</div><div class="tl-track">' + track + "</div>" + winHtml + "</div>";
+      '</div><div class="tl-track" style="--bw:' + Math.max(4, Math.min(22, (tw / Math.max(1, ...Object.values(groupsBy).map((x) => x.length))) * 0.56)).toFixed(1) + 'px">' + track + "</div>" + winHtml + "</div>";
   }
-  const axis = '<div class="tl-axis"><span class="tl-gut"></span><div class="tl-ax">' + ticks.map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
-    (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
-  const play = '<div class="tl-play" hidden aria-hidden="true"><i class="tp-line"></i><i class="tp-knob"></i><span class="tp-flag num"></span></div>';
-  return '<div class="tl">' + rows + axis + play + "</div>";
+  // the strip runs in trade order, so its axis says so: the first trade's day on the left, the latest on the right
+  const firstT = sells.length ? Math.min(...sells.map((t) => toMs(t.time))) : t0;
+  const axis = '<div class="tl-axis"><span class="tl-gut"></span><div class="tl-ax ord" aria-hidden="true"><span class="s">' + esc(dateFmt.format(firstT)) + '</span><i class="ar"></i><span class="e">' + (kind === "live" ? "Now" : "Latest") + "</span></div></div>";
+  return '<div class="tl ord">' + rows + axis + "</div>";
 }
 /** The hero's moment on the trades timeline: a playhead that follows the towers (and moves them when the track is pointed at). */
 function updatePlayhead(v) {
+  const tl = document.querySelector("#act-body .tl.ord");
+  if (tl) {
+    // r20: the strip runs in trade order, so the hero's moment shows as the trades not yet made at that time, dimmed
+    const ax = ui.tlAxis, heroKind = ui.view === "live" ? "live" : "replay";
+    const on = !!(ax && v && hero.pts.length && ax.kind === heroKind && !v.solo && v.frac < 0.999);
+    tl.classList.toggle("past", on);
+    tl.querySelectorAll(".tl-m").forEach((b) => b.classList.toggle("later", on && +b.dataset.t > v.t));
+    return;
+  }
   const el = document.querySelector("#act-body .tl-play");
   if (!el) return;
   const ax = ui.tlAxis, heroKind = ui.view === "live" ? "live" : "replay";
@@ -1748,7 +1784,8 @@ function renderActivity() {
       : "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades") + "</span>" : "";
   if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
   // r19: two keys, each a bar and its arrow; the bar's length (dollars) is told by every bar's tooltip
-  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>";
+  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>" +
+    '<span class="sz" title="One bar per closed trade, oldest to newest; a longer bar is more dollars"><i class="k scale"><i></i><i></i><i></i></i>$ size</span>';
   setHtml($("act-key"), key);
   let html = "", total = 0;
   if (ui.tab === "log") {
@@ -1787,11 +1824,14 @@ function bindActivity() {
   $("act-more").addEventListener("click", () => { ui.showAll = !ui.showAll; renderActivity(); });
   // pointing along a track moves the hero to that moment; leaving the timeline springs it back to now
   body.addEventListener("pointermove", (e) => {
-    const ax = ui.tlAxis, tr = body.querySelector(".tl-track");
+    const ax = ui.tlAxis;
+    const tr = (e.target.closest && e.target.closest(".tl-track")) || body.querySelector(".tl-track");
     if (!ax || !tr || !hero.pts.length || ax.kind !== (ui.view === "live" ? "live" : "replay")) return;
     if (!e.target.closest || !e.target.closest(".tl-track, .tl-ax")) { if (ui.tlScrub) { ui.tlScrub = false; releaseScrub(); } return; }
-    const r = tr.getBoundingClientRect();
-    const t = ax.t0 + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (ax.t1 - ax.t0);
+    const r = tr.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    // the strip is in trade order: pointing at a bar moves the hero to that trade's moment
+    const bars = tr.querySelectorAll(".tl-m");
+    const t = bars.length ? +bars[Math.min(bars.length - 1, Math.floor(fx * bars.length))].dataset.t : ax.t0 + fx * (ax.t1 - ax.t0);
     ui.tlScrub = true;
     scrubTo((t - hero.t0) / (hero.t1 - hero.t0 || 1));
   });
