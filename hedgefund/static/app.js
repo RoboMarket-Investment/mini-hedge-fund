@@ -1720,6 +1720,7 @@ function renderFooter() {
   // the version and start time stay one hover away
   $("footer-meta").textContent = "";
   $("footer-src").title = "v" + (d.version || "?") + (d.account && d.account.inception ? ", fund started " + fullTime(d.account.inception) : "");
+  $("reset-btn").hidden = !!d.read_only; // a hosted fund is shared, so no visitor may wipe it
   $("reset-capital").textContent = money(d.account && d.account.starting_capital, { dp: 0 });
   $("reset-replay").textContent = "The replay of the last week's " + dataWord(d) + " prices is kept.";
 }

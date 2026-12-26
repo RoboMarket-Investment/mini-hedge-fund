@@ -273,6 +273,7 @@ class PageAndJsonTests(ServerTestCase):
         """The split dashboard (CSS, ES modules, vendored three.js, Blender icons) loads from static/."""
         expected = {
             "/static/app.css": "text/css",
+            "/static/favicon.svg": "image/svg+xml",
             "/static/app.js": "text/javascript",
             "/static/scene.js": "text/javascript",
             "/static/vendor/three.module.min.js": "text/javascript",

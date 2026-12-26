@@ -4,6 +4,8 @@
 buying and holding?** Mini Hedge Fund answers that with real, live prices and fake money: one
 command, no account, no API key, nothing to install.
 
+**[See it live](https://mini-hedge-fund.m-naim.workers.dev)**: one shared fund, always on.
+
 ![Mini Hedge Fund dashboard](docs/screenshot.png)
 
 - **Paper money only.** Nothing is ever bought or sold for real.
@@ -180,6 +182,22 @@ class Breakout(Strategy):
 
 `candles` holds only finished candles, oldest first (each has `t`, `o`, `h`, `l`, `c`, `v`).
 Return a `Signal` to trade or `None` to wait. Long or flat only: "sell" closes the position.
+
+## Put it online (Cloudflare)
+
+The `cloudflare/` folder publishes one shared, read-only fund that keeps trading when your computer
+is off. It runs the same Python engine, so it gives the same results as your local copy.
+
+You need Node.js and a Cloudflare account on the Workers Paid plan. From the project folder:
+
+```bash
+node cloudflare/build.mjs
+npx wrangler deploy -c cloudflare/engine/wrangler.jsonc   # first: the fund, which has no public address
+npx wrangler deploy -c cloudflare/web/wrangler.jsonc      # then: the page, which prints its web address
+```
+
+The first prices appear within a few minutes. Visitors can watch and download the trades, but
+nobody can reset the fund. Run the same three commands to update it; the fund carries on.
 
 ## FAQ
 

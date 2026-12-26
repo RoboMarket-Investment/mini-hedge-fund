@@ -40,6 +40,7 @@ hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
 hedgefund/server.py          # ThreadingHTTPServer: dashboard + JSON + SSE
 hedgefund/static/index.html  # the dashboard (vanilla JS: app.js, app.css; scene.js draws the hero)
 tests/test_*.py              # unittest, offline only (fixtures, no network)
+cloudflare/                  # optional hosted copy: engine/ (Python Worker) and web/ (public Worker)
 .github/workflows/ci.yml
 README.md, LICENSE, pyproject.toml, .gitignore, docs/DESIGN.md
 ```
@@ -240,6 +241,16 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
   "events": [{"time": "...", "level": "info", "message": "Trend Following bought 0.021 BTC: EMA 20 crossed above EMA 50"}]
 }
 ```
+
+## Hosted copy (cloudflare/)
+
+Two Workers, so that no visitor can reach the fund itself:
+- **engine**: a Python Worker without a public address. One SQLite Durable Object runs the unmodified
+  `Engine`; `hosted.py` only replaces HTTP and the database file. Cloudflare unloads an idle object,
+  so what the engine keeps in memory is saved with each poll and restored on the next.
+- **web**: serves `static/`, calls the engine once a minute (cron) and keeps the newest state for
+  visitors. Same `/api/state`, `/api/stream` and `/api/export.csv` as `server.py`, plus
+  `"read_only": true` in the state, which hides Reset. `/api/reset` always answers 403.
 
 ## Dashboard (static/index.html): make it lovable
 
