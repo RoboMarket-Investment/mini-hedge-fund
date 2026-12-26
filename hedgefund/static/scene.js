@@ -39,7 +39,7 @@ const BACK_DIR = new THREE.Vector3(0.75, 0.42, -0.52).normalize();
 const RIGS = {
   // make_icons KEY_DIR / KEY_DIR_LIGHT, Blender (x, y, z) -> three.js (x, z, -y); amb = FLAT + WORLD, sun = SUN / pi
   dark: { key: new THREE.Vector3(-0.30, 0.43, 0.85).normalize(), amb: 0.42, sun: 2.0 / Math.PI, rim: 0.3 },
-  light: { key: new THREE.Vector3(-0.25, 0.83, 0.50).normalize(), amb: 0.76, sun: 1.1 / Math.PI, rim: 0.22 },
+  light: { key: new THREE.Vector3(-0.30, 0.62, 0.72).normalize(), amb: 0.6, sun: 1.9 / Math.PI, rim: 0.3 },
 };
 const PALETTES = {
   dark: {
@@ -47,7 +47,7 @@ const PALETTES = {
     // the subject; rim lines on key-facing bevels; the gap in a coral glass with a frosted top (hold's level)
     slab: '#343e40', tower: '#c2cdcf', fund: '#1c958b', fundRim: 0.7, lose: '#ff806d', glassA: 0.2, glassTop: 0.2, glassEdge: '#ff8a76',
     rim: '#ffffff', edge: '#e4f1f1', edgeA: 0.55, slabEdgeA: 0, hull: null, lineA: 0, linePx: 0, topLift: 0.2,
-    win: '#35c48d', warm: '#ffc58f', hot: 0.5, ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
+    win: '#35c48d', warm: '#ffc58f', hot: 0.5, grain: 0.7, ambCol: '#cfe0ff', keyCol: '#fff0dc', fundAmb: '#bfe9e3', soft: 0.32,
     near: 0.85, fres: 1.6, spec: 0.1, fall: 0.42, pool: 0.3, contactAO: 0.62, groove: 0.35, slabFall: 0.55, refl: 0.34, reflFade: 1.7,
     contact: 0.36, ground: 0.42, ao: 0.32, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
@@ -56,10 +56,10 @@ const PALETTES = {
     // grey Freestyle-weight outlines (#97a2a4) on every silhouette and crease, a soft drop shadow under the slab
     // r20: the slab's walls fall off further and every outline is one step darker, so the white plinth keeps its
     // edge on the mint card; the hold tower is a cooler grey with a little more satin, less chalk
-    slab: '#d9e2e4', tower: '#9fb0b9', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.24, glassTop: 0.2, glassEdge: '#d0544c',
+    slab: '#c6d2d5', tower: '#b3c1c8', fund: '#21908a', fundRim: 0, lose: '#ffbdb3', glassA: 0.24, glassTop: 0.2, glassEdge: '#d0544c',
     rim: '#ffffff', edge: '#ffffff', edgeA: 0.5, slabEdgeA: 0, hull: '#a9b6b9', lineA: 0, linePx: 0.6, topLift: 0.08, sideTint: '#97a7b0',
-    win: '#2f8a62', warm: '#ffe2c4', soft: 0.36, hot: 0.34,
-    fres: 0.5, spec: 0.2, fall: 0.34, pool: 0.08, contactAO: 0.55, groove: 0.2, slabFall: 0.34, refl: 0.3, reflFade: 1.9,
+    win: '#2f8a62', warm: '#ffe2c4', soft: 0.62, hot: 0.4, grain: 0.4,
+    fres: 0.5, spec: 0.2, fall: 0.3, pool: 0.08, contactAO: 0.7, groove: 0.3, slabFall: 0.42, refl: 0.42, reflFade: 1.9,
     contact: 0.34, ground: 0.46, ao: 0.24, capBv: CAP_BV_D, slabBv: SLAB_BV_D,
   },
 };
@@ -85,7 +85,7 @@ const H_SPAN = 3.4;      // tower height across the money domain
 // a round plinth just big enough for the two towers: no empty corners, the same footprint from any turn
 const LAYOUTS = {
   wide: { d: 0.84, R: 1.72, span: H_SPAN * 0.74 },
-  stacked: { d: 0.84, R: 1.72, span: H_SPAN * 0.5 },
+  stacked: { d: 0.84, R: 1.72, span: H_SPAN * 0.6 },
 };
 
 function camDir(yawDeg, elevDeg = ELEV) {
@@ -211,7 +211,7 @@ const FS = `
 uniform vec3 uAlb; uniform vec3 uRimCol; uniform vec3 uKey; uniform vec3 uSideTint; uniform vec3 uView; uniform vec3 uBack; uniform vec3 uWarm; uniform vec3 uAmbCol; uniform vec3 uKeyCol;
 uniform float uAmb, uSun, uRim, uFloor, uAO, uShadow, uDiscR, uTopLift, uSideK, uTopY, uFall, uFres, uSpec, uPool, uContact, uGroove, uNear;
 uniform vec3 uKeyPos; uniform vec3 uSplitAlb; uniform float uSplit; uniform vec2 uCenter; uniform float uSoft;
-uniform float uHot;
+uniform float uHot, uGrain;
 uniform vec4 uTw[2];   // per tower: x, z, height above the slab top, footprint half-size
 varying vec3 vN; varying vec3 vW;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -283,7 +283,7 @@ void main() {
     float band = exp(-pow((s + 0.3) / 0.3, 2.0)) * smoothstep(0.1, 1.0, fall) * max(dot(n, uKey), 0.25);
     col += uKeyCol * uSoft * band * alb;
     // brushed metal: fine vertical grain, and a warm lamp pooled near the top of the lit face that falls away down it
-    col *= 1.0 + 0.05 * (vn(s * 46.0) - 0.5) + 0.07 * (vn(s * 190.0 + 3.0) - 0.5) + 0.06 * (h21(floor(vec2(s * 210.0, vW.y * 150.0))) - 0.5);
+    col *= 1.0 + uGrain * (0.05 * (vn(s * 46.0) - 0.5) + 0.07 * (vn(s * 190.0 + 3.0) - 0.5) + 0.06 * (h21(floor(vec2(s * 210.0, vW.y * 150.0))) - 0.5));
     float dn = uTopY - vW.y;
     col += (alb * 0.75 + 0.25) * uWarm * uHot * max(dot(n, uKey), 0.12) * exp(-pow((s + 0.12) / 0.5, 2.0) - pow((dn - 0.5) / 1.0, 2.0));
   }
@@ -308,20 +308,24 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(q + uView * 0.002, 1.0);
 }`;
 const RFS = `
-uniform vec3 uCol; uniform float uK, uDiscR, uFade;
+uniform vec3 uCol; uniform float uK, uDiscR, uFade; uniform vec2 uMid; uniform vec3 uView;
 varying vec3 vQ; varying float vD; varying vec3 vN;
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() {
   float r = length(vQ.xz);
   if (r > uDiscR || vD < -1e-3) discard;
   float a = uK * exp(-vD * uFade) * (1.0 - smoothstep(uDiscR - 0.22, uDiscR, r));
+  // satin, not a mirror: the sides of the reflection are crisp at the tower's foot and blur out with the distance below it
+  float s = abs(dot(vQ.xz - uMid, normalize(vec2(uView.z, -uView.x)))) / 0.61;
+  float blur = mix(0.03, 1.0, smoothstep(0.0, 0.9, vD));
+  a *= 1.0 - smoothstep(1.0 - blur, 1.0, s);
   float shade = 0.55 + 0.45 * clamp(abs(vN.z) * 0.6 + abs(vN.y) * 0.9, 0.0, 1.0);
   gl_FragColor = vec4(enc(uCol * shade), a);
 }`;
 function reflMat(hex, k, discR, fade, src) {
   return new THREE.ShaderMaterial({
     vertexShader: RVS, fragmentShader: RFS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uCol: { value: new THREE.Color(hex) }, uK: { value: k }, uDiscR: { value: discR }, uFade: { value: fade },
+    uniforms: { uCol: { value: new THREE.Color(hex) }, uK: { value: k }, uDiscR: { value: discR }, uFade: { value: fade }, uMid: { value: new THREE.Vector2() },
       uView: { value: new THREE.Vector3(0, 1, 0) }, uPlane: { value: SLAB_T },
       // the reflected tower stretches with its tower: the same uniform objects
       uCut: src ? src.uniforms.uCut : { value: 1e3 }, uStretch: src ? src.uniforms.uStretch : { value: 0 } },
@@ -385,7 +389,7 @@ function clay(hex, pal, rim, extra = {}) {
       uKeyPos: { value: new THREE.Vector3(-3.2, 6.0, 4.4) }, uNear: { value: pal.near || 0 },
       uAmbCol: { value: new THREE.Color(pal.ambCol || '#ffffff') }, uKeyCol: { value: new THREE.Color(pal.keyCol || '#ffffff') },
       uCut: { value: 1e3 }, uStretch: { value: 0 },
-      uSplit: { value: 1e3 }, uSplitAlb: { value: new THREE.Color(pal.win || '#ffffff') }, uCenter: { value: new THREE.Vector2() }, uSoft: { value: 0 }, uHot: { value: 0 },
+      uSplit: { value: 1e3 }, uSplitAlb: { value: new THREE.Color(pal.win || '#ffffff') }, uCenter: { value: new THREE.Vector2() }, uSoft: { value: 0 }, uHot: { value: 0 }, uGrain: { value: pal.grain == null ? 1 : pal.grain },
       ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { value: v }])),
     },
   });
@@ -697,6 +701,7 @@ class GLTowers extends Core {
         rg.position.set(p.x, SLAB_T, p.z);
         rg.scale.y = -1;
         const rb = new THREE.Mesh(geo, reflMat(own, pal.refl, L.R - SBV * 1.5, pal.reflFade, mat));
+        rb.material.uniforms.uMid.value.set(p.x, p.z);
         rb.renderOrder = 0.5;
         rg.add(rb);
         root.add(rg);

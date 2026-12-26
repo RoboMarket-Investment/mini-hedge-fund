@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hedgefund import server  # noqa: E402
 
-PAGE_FILES = ("index.html", "app.js", "scene.js", "columns.js", "app.css")
+PAGE_FILES = ("index.html", "app.js", "scene.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
@@ -275,7 +275,6 @@ class PageAndJsonTests(ServerTestCase):
             "/static/app.css": "text/css",
             "/static/app.js": "text/javascript",
             "/static/scene.js": "text/javascript",
-            "/static/columns.js": "text/javascript",
             "/static/vendor/three.module.min.js": "text/javascript",
         }
         icons = sorted((Path(server.STATIC_DIR) / "assets" / "icons").glob("*"))
@@ -284,6 +283,8 @@ class PageAndJsonTests(ServerTestCase):
                 expected["/static/assets/icons/" + icon.name] = "image/" + icon.suffix[1:]
         for symbol in ("btc", "eth", "sol", "gold"):
             expected["/static/assets/coins/%s.webp" % symbol] = "image/webp"
+        for robot in ("trend", "trend-light", "meanrev", "meanrev-light"):
+            expected["/static/assets/robots/%s.webp" % robot] = "image/webp"
         for path, content_type in expected.items():
             status, headers, body = self.request("GET", path)
             self.assertEqual(status, 200, path)

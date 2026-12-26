@@ -151,10 +151,23 @@ HIGH 8 s vs 1 s undenoised); animation frames use BALANCED denoise, stills keep 
 
 ## Market coins
 
-`make_coins.py` renders the four coins of the Markets and Trades panels (satin silver rim and mark like the
-Buy & hold column, a tinted field that falls from lit to dim like the robots' columns) to
-`hedgefund/static/assets/coins/<name>.webp` (one still each, both themes use it):
+`make_coins.py` renders the four coins of the Markets section: a silver mark like the Buy & hold column, a
+rim that leans toward the coin's own colour, a tinted field and a reeded edge. Each coin has its own turn, lean and
+roll (`POSE`). It writes `hedgefund/static/assets/coins/<name>.webp` (one still each, both themes use it) and prints
+where the coin's axis sits in its crop; `COIN_AXIS` in app.js uses that to centre each coin over its figures:
 
 ```bash
 blender -b --factory-startup -P blender/make_coins.py -- --size 720 --samples 128 --device OPTIX   # or CPU
+```
+
+## Robots
+
+`make_robots.py` renders the two robots of the Strategies section, one body with two jobs: the trend follower
+holds a rising arrow, the dip buyer a coin, and each shows its rule as a line on its chest screen. Both share
+the hero pillars' teal and silver and the coins' lighting. It writes a still per theme to
+`hedgefund/static/assets/robots/` (`trend.webp`, `trend-light.webp`, `meanrev.webp`, `meanrev-light.webp`), all
+cropped to one frame so the robots stand on the same line at the same scale.
+
+```bash
+blender -b --factory-startup -P blender/make_robots.py -- --size 1000 --samples 192   # CPU, or --device OPTIX
 ```

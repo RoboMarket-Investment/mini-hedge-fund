@@ -56,15 +56,17 @@ Within about 10 seconds:
    to warm up the averages; it grows to 7 days as the saved candle history builds up.
 3. **A live paper fund** with $10,000 that keeps trading forward, checking prices every minute.
    This is the honest test: does the replay hold up on prices it has never seen?
-4. **Which robot did better.** Buy-and-hold is one column, each strategy another, and the gap
-   between them is drawn and labelled. Press a column to race that strategy alone against holding;
-   The (i) button shows its rule in plain words, its win rate, its trades and its live result.
+4. **Which robot did better.** One card per strategy, each with its own robot: how far it finished
+   ahead of or behind buy-and-hold, and a bar whose length is that gap, from zero, on one scale for
+   every card. "Watch race" runs that strategy alone against holding; the (i) button shows its rule
+   in plain words, its win rate, its trades and its live result.
 5. **What the robots made or lost on each market**: one coin each for BTC, ETH, SOL and GOLD, its area
-   the dollars won or lost. The "Prices" switch shows each market's price, its change over the last
+   the dollars won or lost, with how many of its trades won. The "Prices" switch shows each market's price, its change over the last
    24 hours (measured from the candle 24 hours back, the same way for every source) and a small
-   chart. Press a market to see its trades.
+   chart. Press a market to light its
+   trades in the chart below.
 6. **How often a trade made money**: every closed trade is one bar, up for a profit and down for a
-   loss, with each market's wins under it (press one to light its bars).
+   loss. Point at a bar, or move along them with the arrow keys, to read that trade.
 7. **Open positions, a trade list** with the reason for every trade (download as CSV), and an
    activity feed.
 

@@ -1,11 +1,12 @@
 """The four market coins of the Markets panel: struck metal, modelled and lit in Blender (Cycles).
 
-  blender -b --factory-startup -P blender/make_coins.py -- [--only btc,eth,sol,gold] [--size 720] [--samples 192] [--device CPU]
+  blender -b --factory-startup -P blender/make_coins.py -- [--only btc,eth,sol,gold] [--size 720] [--samples 192] [--device CPU] [--out folder]
 
 Each coin is one smooth revolved blank, a thick rounded rim around a sunken field, with the market's mark raised on it.
 The rim and the mark are the page's own silver (the Buy & hold column), the field is a satin tint as deep as the robots'
 teal, and the light falls from the upper left to a dim right side with a thin warm edge, as it does on the columns, so
-the coins and the columns read as one set. It stands on its edge, turned so its thickness shows. Output is a still with
+the coins and the columns read as one set. The rim leans toward the coin's own colour and its edge is reeded, like a
+struck coin's. Each one stands on its edge as if it had just rolled to rest: its own turn, lean and roll (POSE). Output is a still with
 alpha, cropped to the coin itself: hedgefund/static/assets/coins/<name>.webp. The page draws the shadow and the
 reflection, so one render serves both themes. The glyph outlines come from make_icons.py.
 """
@@ -31,7 +32,10 @@ def opt(name, default):
 
 
 SILVER = "#c2cbce"  # the hold column's clay
-FIELD = {"btc": "#c0651f", "eth": "#4261a8", "sol": "#12897f", "gold": "#c08a24"}
+FIELD = {"btc": "#c0651f", "eth": "#4261a8", "sol": "#12897f", "gold": "#b9831f"}
+RIM = {"btc": "#c9ac8a", "eth": "#aab7d0", "sol": "#a9c8c4", "gold": "#d3c098"}  # the silver, a third of the way to the field
+# degrees: turn (minus shows the edge on the right, plus on the left), lean back, roll about the coin's own axis
+POSE = {"sol": (30, -4, 9), "eth": (-20, -5, -7), "btc": (24, -4, 10), "gold": (-31, -6, -8)}
 
 
 def satin(name, hexcol, rough, brush=0.0, falls=(1.0, 0.72)):
@@ -76,16 +80,23 @@ def blank(field, rim):
     front += [(1.0 - R + R * math.sin(a), T - R + R * math.cos(a), 1) for a in (math.pi / 16 * k for k in range(0, 9))]
     prof = front + [(r, -z, max(0, m)) for r, z, m in reversed(front[1:])]
     prof.append((0.0, -(T - W), 0))
-    N = 512
+    # the reeded edge: the straight wall's middle band is cut into fine vertical grooves
+    at = max(range(len(prof) - 1), key=lambda k: prof[k][1] - prof[k + 1][1] if prof[k][0] > 0.999 and prof[k + 1][0] > 0.999 else -1)
+    reed = 0.082
+    prof[at + 1:at + 1] = [(1.0, reed, 1), (0.988, reed - 0.006, 1), (0.988, -reed + 0.006, 1), (1.0, -reed, 1)]
+    cut = {at + 2, at + 3}
+    N = 840
     bm = bmesh.new()
     rings = []
-    for r, z, _ in prof:
+    for k, (r, z, _) in enumerate(prof):
         if r == 0:
             rings.append([bm.verts.new((0, 0, z))])
             continue
         ring = []
         for i in range(N):
             a = 2 * math.pi * i / N
+            if k in cut:
+                r = 0.988 + 0.012 * (0.5 + 0.5 * math.cos(2 * math.pi * i / 7)) ** 0.7
             ring.append(bm.verts.new((r * math.cos(a), r * math.sin(a), z)))
         rings.append(ring)
     for k in range(len(rings) - 1):
@@ -125,7 +136,8 @@ def area(loc, target, size, power, color=(1, 1, 1), size_y=None):
 def build(name):
     mi.clear_scene()
     mi._MATS.clear()
-    field, rim, mark = satin("field", FIELD[name], 0.42, 0.4, (1.75, 0.42)), satin("rim", SILVER, 0.34, 0.16), satin("mark", SILVER, 0.36, 0.3)
+    tint = (1.75, 0.42) if POSE[name][0] < 0 else (0.6, 1.7)  # the brighter side is the one turned to the light
+    field, rim, mark = satin("field", FIELD[name], 0.42, 0.4, tint), satin("rim", RIM[name], 0.3, 0.16), satin("mark", SILVER, 0.36, 0.3)
     parts = [blank(field, rim)]
     top = 0.15 - 0.055
     if name == "gold":
@@ -141,13 +153,19 @@ def build(name):
     for p in parts:
         p.data.transform(Matrix.Rotation(math.radians(90), 4, "X"))  # face -Y, up is +Z
         p.parent = root
-    root.rotation_euler = (math.radians(-5), 0, math.radians(-27))  # leans back a little, its thickness to the right
+    turn, lean, roll = POSE[name]
+    for p in parts:
+        p.data.transform(Matrix.Rotation(math.radians(roll), 4, "Y"))
+    root.rotation_euler = (math.radians(lean), 0, math.radians(turn))
     # light: a wide key up left that dies away across the face, a thin warm strip behind right for the edge, a soft top
     area((-3.6, -3.6, 2.6), (0, 0, 0.1), 2.6, 120, (0.97, 0.99, 1.0))
     area((3.4, 0.9, 0.6), (0.6, 0, 0), 0.5, 70, (1.0, 0.8, 0.6), 4.0)
     area((0.4, -1.6, 4.6), (0, 0, 0.6), 2.2, 40, (1, 1, 1), 1.0)
     # what the satin mirrors: a tall card where the face looks back at the camera, left of centre so the right side stays dim
     area((-4.6, -3.0, 0.9), (0, 0, 0.0), 1.5, 42, (1.0, 1.0, 1.0), 3.6)
+    if turn > 0:  # a face turned the other way mirrors the other side of the room: the same card and a softer key there
+        area((4.4, -3.4, 1.0), (0, 0, 0.0), 1.6, 58, (1.0, 0.99, 0.97), 3.6)
+        area((2.2, -4.6, 3.0), (0, 0, 0.1), 2.6, 120, (1.0, 0.99, 0.97))
     sc = bpy.context.scene
     w = bpy.data.worlds.new("w")
     sc.world = w
@@ -170,7 +188,7 @@ def build(name):
 
 
 def main():
-    size, out = int(opt("size", "720")), os.path.join(HERE, "..", "hedgefund", "static", "assets", "coins")
+    size, out = int(opt("size", "720")), os.path.abspath(opt("out", os.path.join(HERE, "..", "hedgefund", "static", "assets", "coins")))
     work = os.path.join(HERE, "build", "coins")
     os.makedirs(out, exist_ok=True)
     os.makedirs(work, exist_ok=True)
@@ -199,7 +217,7 @@ def main():
         bpy.ops.render.render(write_still=True)
         py = shutil.which("python") or shutil.which("python3")
         subprocess.run([py, "-c", "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGBA');b=im.getchannel('A').point(lambda v:255 if v>8 else 0).getbbox();"
-                        "im=im.crop(b);im.save(sys.argv[2],'WEBP',quality=88,alpha_quality=95,method=6);print(sys.argv[2],im.size)",
+                        "mid=(im.width/2-b[0])/(b[2]-b[0]);im=im.crop(b);im.save(sys.argv[2],'WEBP',quality=88,alpha_quality=95,method=6);print('COIN',sys.argv[2],im.size,'axis at %.3f of its width, ratio %.3f'%(mid,im.width/im.height))",
                         png, os.path.abspath(os.path.join(out, name + ".webp"))], check=True)
 
 

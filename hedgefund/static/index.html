@@ -57,6 +57,11 @@
         <button type="button" class="btn primary" id="h-replay" title="Watch the period play out from the start">
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>Replay
         </button>
+        <!-- the period: beside Replay on a desktop, in the chart's own bar on a phone (app.js moves it) -->
+        <div class="seg range" id="range" role="group" aria-label="Period">
+          <button type="button" id="view-replay" aria-pressed="true">7D</button>
+          <button type="button" id="view-live" aria-pressed="false">All</button>
+        </div>
         <button type="button" class="btn" id="solo-off" title="Back to all the robots together" hidden>Whole fund</button>
       </div>
     </div>
@@ -68,26 +73,17 @@
         <div class="o-gap num" id="o-gap" hidden></div>
       </div>
     </div>
-    <!-- the chart's own header: its key (the lines and the shaded gap, named once) and its period and replay controls -->
+    <!-- the phone's chart controls: the period and replay. The towers' plaques are the key to the two lines -->
     <div class="st-bar" id="st-bar">
-      <div class="lg-row" id="lg-row">
-        <span class="lg f"><i aria-hidden="true"></i>Fund</span>
-        <span class="lg h"><i aria-hidden="true"></i>Hold</span>
-        <span class="lg g"><i aria-hidden="true"></i>Gap</span>
-      </div>
-      <span class="spacer"></span>
-      <div class="seg range" role="group" aria-label="Period">
-        <button type="button" id="view-replay" aria-pressed="true">7D</button>
-        <button type="button" id="view-live" aria-pressed="false">All</button>
-      </div>
       <button type="button" class="play" id="play" aria-label="Replay the period from the start" title="Replay from the start">
-        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>
+        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>Replay
       </button>
     </div>
     <div class="scrub" id="scrub" hidden title="Fund against buy-and-hold over the period. Point or drag to look back.">
       <div class="sc-plot">
         <svg class="sc-svg" id="sc-svg" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true"></svg>
         <i class="sc-cur" id="sc-cur" aria-hidden="true"><i class="sc-gap"></i><i class="sc-hdot"></i><i class="sc-dot"></i><svg class="grip" viewBox="0 0 18 10"><path d="M6 1.5L2.5 5 6 8.5M12 1.5L15.5 5 12 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+        <span class="sc-key f" id="sc-kf" aria-hidden="true">Fund</span><span class="sc-key h" id="sc-kh" aria-hidden="true">Hold</span>
         <span class="sc-flag num" id="sc-flag" aria-hidden="true"></span>
         <span class="sc-ax num" id="sc-ax" aria-hidden="true"></span>
       </div>
@@ -98,10 +94,8 @@
   </section>
 
   <section class="sec" id="strat" aria-labelledby="strat-h" data-shot="strategies">
-    <div class="ans">
-      <div class="ans-h"><h2 id="strat-h">Strategies</h2><p class="ans-x" id="strat-x"></p></div>
-      <div class="ans-o" id="strategies"></div>
-    </div>
+    <div class="ans-h"><h2 id="strat-h">Strategies</h2><p class="ans-x" id="strat-x"></p></div>
+    <div class="bots" id="strategies"></div>
   </section>
 
   <section class="sec" id="mkt" aria-labelledby="mkt-h" data-shot="markets">
@@ -117,7 +111,7 @@
   </section>
 
   <section class="sec" aria-labelledby="act-h" id="activity">
-    <div class="card act" id="act-card">
+    <div class="act" id="act-card">
       <div class="ans-h act-lead"><h2 id="act-h">Trades</h2>
         <div class="seg" role="group" aria-label="Trades view" id="act-tabs">
           <button type="button" data-tab="replay" aria-pressed="false" title="Trades from the 7-day replay">7D</button>
@@ -144,7 +138,7 @@
 
 <footer>
   <div class="wrap"><div class="f-card">
-    <div class="f-lead"><span class="tile well f-ico" id="f-ico" aria-hidden="true"></span>
+    <div class="f-lead"><span class="f-ico" id="f-ico" aria-hidden="true"></span>
     <div class="f-text">
       <p class="f-main">Paper money. Not financial advice.</p>
       <p class="f-meta"><span id="footer-src">Kraken, Coinbase, Swissquote prices</span><span id="footer-meta" class="num"></span></p>
