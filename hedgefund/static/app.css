@@ -129,9 +129,7 @@ a { color: inherit; }
 .paper-b { display: inline-flex; align-items: center; height: 36px; padding: 0 13px; border-radius: var(--r-pill); border: 1px solid var(--line-2); color: var(--text-2); font-size: var(--fs-s); font-weight: 650; white-space: nowrap; }
 .mode.st-demo { background: transparent; border-color: color-mix(in srgb, var(--warn) 65%, transparent); padding-left: 14px; }
 .mode.st-demo .tick { display: none; }
-.mode.st-live { background: var(--accent); border-color: var(--accent); }
-.mode.st-live #mode-label { color: #fff; }
-.mode.st-live .tick { color: #fff; }
+.mode.st-live { background: transparent; border-color: color-mix(in srgb, var(--accent-ink) 65%, transparent); }
 .mode.st-live .tick svg { display: none; }
 .mode.st-demo #mode-label { color: var(--warn); }
 .mode.st-live #mode-label { color: var(--accent-ink); }
@@ -825,7 +823,9 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 #markets.prices .k-lab { justify-items: stretch; }
 #markets.prices .k-lab .m-id .v { justify-self: center; font-size: 32px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); }
 #markets.prices .k-lab .m-id .c { grid-column: auto; font-size: 18px; font-weight: 600; color: var(--text-2); } #markets.prices .m-id .c.up { color: var(--up); } #markets.prices .m-id .c.down { color: var(--down); }
-#markets.prices .k-lab .m-id .r, #markets.prices .k-lab .m-id > em { grid-column: auto; font-size: 15px; }
+/* where the price comes from, on one centred line; it keeps its height when empty so every chart starts level */
+#markets.prices .k-lab .m-from { display: inline-flex; align-items: center; gap: 10px; min-height: 16px; font-size: 15px; }
+#markets.prices .k-lab .m-from .src { margin: 0; font-size: inherit; font-style: normal; color: var(--text-2); } #markets.tight .m-from { display: none !important; }
 #markets .k-lab .m-sp { position: relative; height: 62px; margin: 8px 8px 0 0; opacity: 1; }
 
 /* trades: the quiet last panel: no rings, no tinted rows, figures big enough to read at a glance */

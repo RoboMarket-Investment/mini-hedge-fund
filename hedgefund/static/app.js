@@ -1296,8 +1296,8 @@ function renderMarkets() {
     const from = !mk.stale && src && src !== "demo" ? '<em class="src">' + esc(src === "coinbase" ? "Coinbase" : sourceLabel(src)) + "</em>" : "";
     const idEl = g.querySelector(".m-id");
     setHtml(idEl, '<span class="n">' + esc(coinName(mk.symbol)) + stale + "</span>" + (prices ? '<span class="v num' + (mk.stale ? " stale" : "") + '">' + (isNum(mk.price) ? esc(price(mk.price)) : "\u2013") + "</span>" +
-      '<span class="c num ' + cdir + '">' + (isNum(ch) ? arrow(cdir) + esc(cdir === "flat" ? "Flat" : signedPct(ch, 1)) : "") + "</span>" + from +
-      (ref ? '<span class="r num">spot ' + (ref.error || !isNum(ref.price) ? "\u2013" : esc(price(ref.price))) + "</span>" : "") : ""));
+      '<span class="c num ' + cdir + '">' + (isNum(ch) ? arrow(cdir) + esc(cdir === "flat" ? "Flat" : signedPct(ch, 1)) : "") + "</span>" + (src === "demo" ? "" : '<span class="m-from">' + from +
+      (ref ? '<span class="r num">spot ' + (ref.error || !isNum(ref.price) ? "\u2013" : esc(price(ref.price))) + "</span>" : "") + "</span>") : ""));
     const fig = g.querySelector(".c-fig"), ndir = isNum(net) ? direction(net, 0) : "flat";
     fig.className = "c-fig num " + ndir + (isNum(net) && Math.abs(net) >= 999.5 ? " long" : "");
     setHtml(fig, prices ? "" : isNum(net) ? esc(money(net, { sign: true, dp: 0 })) : "\u2013");
