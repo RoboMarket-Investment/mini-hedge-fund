@@ -53,8 +53,13 @@
       <span class="fresh" id="fresh" hidden></span>
       <div class="h-usd num" id="h-usd"></div>
       <span class="sr-only" id="verdict-sr" aria-live="polite"></span>
+      <div class="h-act">
+        <button type="button" class="btn primary" id="h-replay" title="Watch the period play out from the start">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>Replay
+        </button>
+        <button type="button" class="btn" id="solo-off" title="Back to all the robots together" hidden>Whole fund</button>
+      </div>
     </div>
-    <div class="chips" id="chips" role="group" aria-label="Each robot against buy and hold"></div>
     <div class="race" id="chart" tabindex="0" role="slider" aria-roledescription="time scrubber"
          aria-label="Fund and buy-and-hold over time. Arrow keys move through time." aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="chart-summary">
       <div class="ov" id="ov" hidden>
@@ -113,21 +118,14 @@
 
   <section class="sec" aria-labelledby="act-h" id="activity">
     <div class="card act" id="act-card">
-      <div class="ans-h act-lead"><h2 id="act-h">Trades</h2></div>
-      <div class="act-full" id="act-full">
-        <div class="act-h">
-          <div class="seg" role="group" aria-label="Trades view" id="act-tabs">
-            <button type="button" data-tab="replay" aria-pressed="false" title="Trades from the 7-day replay">7D</button>
-            <button type="button" data-tab="trades" aria-pressed="true" title="Trades of the paper fund since it started">All</button>
-            <button type="button" data-tab="log" aria-pressed="false" title="Every trade as a table, plus the engine log">Log</button>
-          </div>
-          <div class="tl-key" id="act-key" aria-hidden="true"></div>
-          <span class="spacer"></span>
-          <span class="act-stats" id="act-stats"></span>
-          <a class="btn icon-only" href="/api/export.csv" download aria-label="Download all trades as CSV" title="Download all trades (CSV)">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0l-3.2-3.2M8 10l3.2-3.2M2.5 12.5v1h11v-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-          </a>
+      <div class="ans-h act-lead"><h2 id="act-h">Trades</h2>
+        <div class="seg" role="group" aria-label="Trades view" id="act-tabs">
+          <button type="button" data-tab="replay" aria-pressed="false" title="Trades from the 7-day replay">7D</button>
+          <button type="button" data-tab="trades" aria-pressed="true" title="Trades of the paper fund since it started">All</button>
+          <button type="button" data-tab="log" aria-pressed="false" title="Every trade as a table, plus the engine log">Log</button>
         </div>
+        <p class="ans-x" id="act-x"></p></div>
+      <div class="act-full" id="act-full">
         <div id="act-body"></div>
         <div class="more"><button type="button" class="btn" id="act-more" hidden></button></div>
       </div>
@@ -152,7 +150,7 @@
       <p class="f-meta"><span id="footer-src">Kraken, Coinbase, Swissquote prices</span><span id="footer-meta" class="num"></span></p>
     </div></div>
     <div class="f-act">
-      <button type="button" class="btn primary" id="f-replay" title="Back to the top, and replay the period from the start">
+      <button type="button" class="btn" id="f-replay" title="Back to the top, and replay the period from the start">
         <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>Replay the week
       </button>
       <a class="btn" href="/api/export.csv" download title="Download all trades (CSV)">

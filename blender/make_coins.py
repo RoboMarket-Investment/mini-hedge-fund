@@ -2,8 +2,10 @@
 
   blender -b --factory-startup -P blender/make_coins.py -- [--only btc,eth,sol,gold] [--size 720] [--samples 192] [--device CPU]
 
-Each coin is one revolved blank (a raised polished lip, a beaded ring, a sandblasted field, a reeded edge) with the
-market's mark struck on it in relief. It stands on its edge, turned so the reeded edge shows. Output is a still with
+Each coin is one smooth revolved blank, a thick rounded rim around a sunken field, with the market's mark raised on it.
+The rim and the mark are the page's own silver (the Buy & hold column), the field is a satin tint as deep as the robots'
+teal, and the light falls from the upper left to a dim right side with a thin warm edge, as it does on the columns, so
+the coins and the columns read as one set. It stands on its edge, turned so its thickness shows. Output is a still with
 alpha, cropped to the coin itself: hedgefund/static/assets/coins/<name>.webp. The page draws the shadow and the
 reflection, so one render serves both themes. The glyph outlines come from make_icons.py.
 """
@@ -28,56 +30,63 @@ def opt(name, default):
     return ARGV[ARGV.index("--" + name) + 1] if "--" + name in ARGV else default
 
 
-# field (sandblasted), lip / glyph (polished), edge
-COINS = {
-    "btc": ("#d9741a", "#ffc58a", "#e39a52"),
-    "eth": ("#3f5fae", "#c9d6f5", "#94a6d4"),
-    "sol": ("#0c8f84", "#b4f1e6", "#6cc4b8"),
-    "gold": ("#d79a2b", "#ffe3a0", "#f0c060"),
-}
+SILVER = "#c2cbce"  # the hold column's clay
+FIELD = {"btc": "#c0651f", "eth": "#4261a8", "sol": "#12897f", "gold": "#c08a24"}
 
 
-def metal(name, hexcol, rough, grain=0.0, scale=260.0):
+def satin(name, hexcol, rough, brush=0.0, falls=(1.0, 0.72)):
+    """Brushed satin metal: the grain runs up and down the coin, as it does on the columns, and the tint falls
+    from `falls[0]` at the lit left side to `falls[1]` at the right, the columns' own soft gradient."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt, b = m.node_tree, m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = mi.hex_lin(hexcol)[:3] + (1.0,)
-    b.inputs["Metallic"].default_value = 1.0
+    rgb = mi.hex_lin(hexcol)[:3]
+    co, sx, tint = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeSeparateXYZ"), nt.nodes.new("ShaderNodeValToRGB")
+    span = nt.nodes.new("ShaderNodeMapRange")
+    span.inputs["From Min"].default_value, span.inputs["From Max"].default_value = -1.0, 1.0
+    for i, k in enumerate(falls):
+        tint.color_ramp.elements[i].color = tuple(min(1.0, c * k) for c in rgb) + (1.0,)
+    tint.color_ramp.interpolation = "EASE"
+    nt.links.new(co.outputs["Object"], sx.inputs[0])
+    nt.links.new(sx.outputs["X"], span.inputs["Value"])
+    nt.links.new(span.outputs["Result"], tint.inputs[0])
+    nt.links.new(tint.outputs[0], b.inputs["Base Color"])
+    b.inputs["Metallic"].default_value = 0.82
     b.inputs["Roughness"].default_value = rough
-    if grain:
-        tc, nz, bump = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeTexNoise"), nt.nodes.new("ShaderNodeBump")
-        nz.inputs["Scale"].default_value = scale
-        nz.inputs["Detail"].default_value = 2.0
-        bump.inputs["Strength"].default_value = grain
+    if brush:
+        tc, mp = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+        nz, bump = nt.nodes.new("ShaderNodeTexNoise"), nt.nodes.new("ShaderNodeBump")
+        mp.inputs["Scale"].default_value = (70.0, 70.0, 1.2)
+        nz.inputs["Scale"].default_value = 1.0
+        nz.inputs["Detail"].default_value = 3.0
+        bump.inputs["Strength"].default_value = brush
         bump.inputs["Distance"].default_value = 0.004
-        nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        nt.links.new(mp.outputs[0], nz.inputs["Vector"])
         nt.links.new(nz.outputs[0], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
 
 
-def blank(field, lip, edge):
-    """The revolved blank facing +Z: (radius, z, material of the band that starts here, reeded)."""
-    T = 0.105
-    front = [(0.0, T - 0.05, 0, 0), (0.775, T - 0.05, 1, 0), (0.785, T - 0.022, 1, 0), (0.80, T - 0.018, 1, 0), (0.812, T - 0.045, 0, 0),
-             (0.865, T - 0.045, 1, 0), (0.88, T - 0.006, 1, 0), (0.892, T, 1, 0), (0.955, T, 1, 0), (0.978, T - 0.008, 1, 0), (0.992, T - 0.024, 2, 0), (1.0, T - 0.034, 2, 1)]
-    prof = front + [(r, -z, max(0, m), e) for r, z, m, e in reversed(front[1:])]
-    prof.append((0.0, -(T - 0.05), 0, 0))
-    N, REEDS = 1536, 128
+def blank(field, rim):
+    """The revolved blank facing +Z: (radius, z, material of the band that starts here), its rim one round shoulder."""
+    T, W, R = 0.15, 0.055, 0.05
+    front = [(0.0, T - W, 0), (0.80, T - W, 0), (0.815, T - W + 0.006, 1), (0.825, T - 0.02, 1)]
+    front += [(0.845 - 0.02 * math.cos(a), T - 0.02 + 0.02 * math.sin(a), 1) for a in (math.pi / 8 * k for k in range(1, 5))]
+    front += [(1.0 - R + R * math.sin(a), T - R + R * math.cos(a), 1) for a in (math.pi / 16 * k for k in range(0, 9))]
+    prof = front + [(r, -z, max(0, m)) for r, z, m in reversed(front[1:])]
+    prof.append((0.0, -(T - W), 0))
+    N = 512
     bm = bmesh.new()
     rings = []
-    for r, z, _, e in prof:
+    for r, z, _ in prof:
         if r == 0:
             rings.append([bm.verts.new((0, 0, z))])
             continue
         ring = []
         for i in range(N):
             a = 2 * math.pi * i / N
-            rr = r
-            if e:
-                w = math.cos(a * REEDS)
-                rr = r - 0.016 * (0.5 - 0.5 * max(-1.0, min(1.0, w * 2.2)))
-            ring.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), z)))
+            ring.append(bm.verts.new((r * math.cos(a), r * math.sin(a), z)))
         rings.append(ring)
     for k in range(len(rings) - 1):
         a, b, mat = rings[k], rings[k + 1], prof[k][2]
@@ -94,11 +103,11 @@ def blank(field, lip, edge):
     me = bpy.data.meshes.new("blank")
     bm.to_mesh(me)
     bm.free()
-    for m in (field, lip, edge):
+    for m in (field, rim):
         me.materials.append(m)
     ob = bpy.data.objects.new("blank", me)
     bpy.context.scene.collection.objects.link(ob)
-    mi.finish_mesh(ob, sharp_deg=28)
+    mi.finish_mesh(ob, sharp_deg=40)
     return ob
 
 
@@ -116,47 +125,29 @@ def area(loc, target, size, power, color=(1, 1, 1), size_y=None):
 def build(name):
     mi.clear_scene()
     mi._MATS.clear()
-    fieldc, lipc, edgec = COINS[name]
-    field, lip, edge = metal("field", fieldc, 0.36, 0.55), metal("lip", lipc, 0.17, 0.05), metal("edge", edgec, 0.2)
-    glyph_m = metal("glyph", lipc, 0.22, 0.12)
-    parts = [blank(field, lip, edge)]
-    top = 0.105 - 0.05
+    field, rim, mark = satin("field", FIELD[name], 0.42, 0.4, (1.75, 0.42)), satin("rim", SILVER, 0.34, 0.16), satin("mark", SILVER, 0.36, 0.3)
+    parts = [blank(field, rim)]
+    top = 0.15 - 0.055
     if name == "gold":
-        g = mi._fit_glyph(mi.text_obj("au", "Au", mi.FONT_BLACK if os.path.exists(mi.FONT_BLACK) else mi._font(), 1.0, 0.075, 0.016, glyph_m), 0.98)
+        g = mi._fit_glyph(mi.text_obj("au", "Au", mi.FONT_BLACK if os.path.exists(mi.FONT_BLACK) else mi._font(), 1.0, 0.075, 0.02, mark), 0.98)
     else:
-        g = mi._fit_glyph(mi.coin_symbol(name, glyph_m, bold=True), 1.0 if name != "sol" else 0.94)
+        g = mi._fit_glyph(mi.coin_symbol(name, mark, bold=True), 1.0 if name != "sol" else 0.94)
         g.data.transform(Matrix.Diagonal((1, 1, 1.5, 1)))
     lo = min(v.co.z for v in g.data.vertices)
     g.data.transform(Matrix.Translation((0, 0, top - lo - 0.006)))
     parts.append(g)
-    # a ring of struck beads in the groove inside the lip
-    bead = bmesh.new()
-    n = 96
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        bmesh.ops.create_uvsphere(bead, u_segments=10, v_segments=6, radius=0.0125, matrix=Matrix.Translation((0.838 * math.cos(a), 0.838 * math.sin(a), 0.105 - 0.043)))
-    me = bpy.data.meshes.new("beads")
-    bead.to_mesh(me)
-    bead.free()
-    me.materials.append(lip)
-    for p in me.polygons:
-        p.use_smooth = True
-    bo = bpy.data.objects.new("beads", me)
-    bpy.context.scene.collection.objects.link(bo)
-    parts.append(bo)
     root = bpy.data.objects.new("root", None)
     bpy.context.scene.collection.objects.link(root)
     for p in parts:
         p.data.transform(Matrix.Rotation(math.radians(90), 4, "X"))  # face -Y, up is +Z
         p.parent = root
-    root.rotation_euler = (math.radians(-5), 0, math.radians(-27))  # leans back a little, its reeded edge to the right
-    # light: a big warm softbox up left, a tall cool strip on the right for the edge, a low bounce, a dim room to reflect
-    area((-3.4, -4.2, 3.6), (0, 0, 0.1), 3.0, 400, (1.0, 0.95, 0.88))
-    area((3.6, -1.6, 1.4), (0.4, 0, 0), 0.8, 330, (0.86, 0.93, 1.0), 4.0)
-    area((0.6, -5.0, -2.8), (0, 0, -0.2), 2.6, 90, (1.0, 0.9, 0.8), 1.0)
-    area((0.4, -1.2, 4.6), (0, 0, 0.6), 1.6, 160, (1, 1, 1), 0.5)
-    # what the polished mark and the lip mirror: a card where the face looks back at the camera, off centre so its light falls away across the face
-    area((-4.0, -2.3, 1.7), (0, 0, 0.15), 2.0, 80, (1.0, 0.97, 0.92), 2.0)
+    root.rotation_euler = (math.radians(-5), 0, math.radians(-27))  # leans back a little, its thickness to the right
+    # light: a wide key up left that dies away across the face, a thin warm strip behind right for the edge, a soft top
+    area((-3.6, -3.6, 2.6), (0, 0, 0.1), 2.6, 120, (0.97, 0.99, 1.0))
+    area((3.4, 0.9, 0.6), (0.6, 0, 0), 0.5, 70, (1.0, 0.8, 0.6), 4.0)
+    area((0.4, -1.6, 4.6), (0, 0, 0.6), 2.2, 40, (1, 1, 1), 1.0)
+    # what the satin mirrors: a tall card where the face looks back at the camera, left of centre so the right side stays dim
+    area((-4.6, -3.0, 0.9), (0, 0, 0.0), 1.5, 42, (1.0, 1.0, 1.0), 3.6)
     sc = bpy.context.scene
     w = bpy.data.worlds.new("w")
     sc.world = w
@@ -168,7 +159,7 @@ def build(name):
     ramp.color_ramp.elements[0].color = (0.035, 0.04, 0.045, 1)
     ramp.color_ramp.elements[1].color = (0.62, 0.66, 0.7, 1)
     nt.links.new(ramp.outputs[0], nt.nodes["Background"].inputs[0])
-    nt.nodes["Background"].inputs[1].default_value = 0.8
+    nt.nodes["Background"].inputs[1].default_value = 0.5
     cd = bpy.data.cameras.new("c")
     cd.lens = 125
     cam = bpy.data.objects.new("c", cd)

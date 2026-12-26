@@ -151,9 +151,10 @@ HIGH 8 s vs 1 s undenoised); animation frames use BALANCED denoise, stills keep 
 
 ## Market coins
 
-`make_coins.py` renders the four struck-metal coins of the Markets panel to
+`make_coins.py` renders the four coins of the Markets and Trades panels (satin silver rim and mark like the
+Buy & hold column, a tinted field that falls from lit to dim like the robots' columns) to
 `hedgefund/static/assets/coins/<name>.webp` (one still each, both themes use it):
 
 ```bash
-blender -b --factory-startup -P blender/make_coins.py -- --size 740 --samples 64 --device CPU
+blender -b --factory-startup -P blender/make_coins.py -- --size 720 --samples 128 --device OPTIX   # or CPU
 ```

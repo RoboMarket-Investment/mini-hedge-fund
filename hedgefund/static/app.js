@@ -344,6 +344,8 @@ function comparison(fundPct, benchPct) {
   return gap > 0 ? { word: "beating", cls: "up", gap: gap } : { word: "trailing", cls: "down", gap: gap };
 }
 const VERB_WORDS = { up: "ahead of buy & hold", down: "behind buy & hold", flat: "level with buy & hold" };
+/** The period a headline speaks about, in the verdict line itself. */
+const periodWords = () => (ui.view === "live" ? "since the start" : "in " + (narrowQuery.matches ? replaySpan(ui.data.backtest).replace(" days", "d") : replaySpan(ui.data.backtest)));
 function verdictSentence(d, view, fundPct, holdPct) {
   const c = comparison(fundPct, holdPct);
   const pts = Math.abs(c.gap).toFixed(2) + "% of buy-and-hold's value";
@@ -376,8 +378,8 @@ function patch(el, html, iconName) {
 // ---------- the hero: data ----------
 const hero = {
   scene: null, state: "pending", pts: [], base: null, key: null, t0: 0, t1: 1, dom: null,
-  pos: 0, anim: null, scrubbing: false, solo: null, soloPreview: null, soloTween: null, shown: null,
-  yaw: 0, drag: null, introDone: false, chips: [],
+  pos: 0, anim: null, scrubbing: false, solo: null, soloTween: null, shown: null,
+  yaw: 0, drag: null, introDone: false, robots: [],
 };
 function chooseDefaultView() {
   if (ui.viewChosen || !ui.data) return;
@@ -442,16 +444,16 @@ function posAtFrac(frac) {
 const atEnd = () => hero.pos >= hero.pts.length - 1.001;
 /** What the towers should show now: the scrubbed moment, or one robot on its own at the end. */
 function heroTarget() {
-  const sid = hero.soloPreview || hero.solo;
+  const sid = hero.solo;
   const end = sampleAt(hero.pts.length - 1);
   if (sid) {
-    const c = hero.chips.find((x) => x.s.id === sid);
+    const c = hero.robots.find((x) => x.s.id === sid);
     if (c && isNum(c.ret)) return { t: end.t, f: hero.base * (1 + c.ret / 100), h: isNum(c.holdRet) ? hero.base * (1 + c.holdRet / 100) : end.h, frac: 1, solo: c };
   }
   return sampleAt(hero.pos);
 }
 
-// ---------- the hero: headline, chips, overlay ----------
+// ---------- the hero: headline, actions, overlay ----------
 const sceneTheme = () => (isLight() ? "light" : "dark");
 function renderHero() {
   const d = ui.data;
@@ -459,7 +461,7 @@ function renderHero() {
   const { pts, base } = seriesFor(ui.view);
   const heroEl = $("hero");
   heroEl.setAttribute("data-ready", "");
-  hero.chips = strategyResults(ui.view);
+  hero.robots = strategyResults(ui.view);
   if (pts.length < 2 || !isNum(base)) {
     hero.pts = []; hero.key = null;
     const outage = d.status && d.status.state === "error";
@@ -469,21 +471,21 @@ function renderHero() {
     $("verdict-sr").textContent = outage ? "No prices yet, so the 7-day replay cannot run." : "Replaying the last 7 days of " + dataWord(d) + " prices.";
     $("ov").hidden = true;
     $("scrub").hidden = true;
-    renderChips();
+    renderSolo();
     renderEmptyStage(outage);
     $("mini-verdict").innerHTML = ""; $("mini-verdict").hidden = true;
     return;
   }
   renderEmptyStage(null);
   const last = pts[pts.length - 1];
-  const key = ui.view + "|" + pts.length + "|" + last.t + ":" + last.f + ":" + last.h + "|" + base + "|" + hero.chips.map((c) => c.ret).join(",");
+  const key = ui.view + "|" + pts.length + "|" + last.t + ":" + last.f + ":" + last.h + "|" + base + "|" + hero.robots.map((c) => c.ret).join(",");
   const wasEnd = !hero.pts.length || atEnd();
   const viewChanged = hero.key && hero.key.split("|")[0] !== ui.view;
   if (key !== hero.key) {
     hero.key = key;
     hero.pts = pts; hero.base = base;
     hero.t0 = pts[0].t; hero.t1 = last.t;
-    hero.dom = heroDomain(pts, base, hero.chips.filter((c) => isNum(c.ret)).map((c) => base * (1 + c.ret / 100)));
+    hero.dom = heroDomain(pts, base, hero.robots.filter((c) => isNum(c.ret)).map((c) => base * (1 + c.ret / 100)));
     if (wasEnd || viewChanged) hero.pos = pts.length - 1;
     else hero.pos = Math.min(hero.pos, pts.length - 1);
     if (hero.scene) hero.scene.setDomain(hero.dom);
@@ -495,7 +497,7 @@ function renderHero() {
     heroEl.title = verdictSentence(d, ui.view, fr, hr);
     if (viewChanged && hero.scene && !reduced) runReplay(900);
   }
-  renderChips();
+  renderSolo();
   renderMini();
   heroEl.classList.remove("waiting");
   $("stage").classList.toggle("is-live", d.mode !== "demo");
@@ -533,62 +535,11 @@ function renderControls() {
   $("view-live").setAttribute("aria-pressed", String(ui.view === "live"));
   $("view-replay").setAttribute("aria-pressed", String(ui.view === "replay"));
 }
-/** One chip per robot: its Blender icon, its name, a signed bar from the hold line and its gap in %; hover previews it alone, a press pins it. */
-function renderChips() {
-  const box = $("chips");
-  const ids = hero.chips.map((c) => c.s.id).join(",");
-  if (box._ids !== ids) {
-    box.innerHTML = (hero.chips.length ? '<div class="chip-ax" aria-hidden="true"><span class="sc"></span></div><div class="chip-rule" aria-hidden="true"><span class="sc"></span></div>' : "") +
-      hero.chips.map((c) => '<button type="button" class="chip" data-sid="' + esc(c.s.id) + '" aria-pressed="false"><span class="well">' +
-      icon(STRAT_ICONS[c.s.id] || "hold", 64, ' data-still data-fit="0.84"') + '</span><span class="cn"><span class="s">' + esc(shortName(c.s)) + '</span><span class="l">' + esc(plainName(c.s)) +
-      '</span></span><i class="cb" aria-hidden="true"><i class="fill"></i></i><b class="cv"></b>' +
-      // a row is a control (it shows that robot alone in the towers): a chevron at its end says so
-      '<i class="cgo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>').join("");
-    box._ids = ids;
-    watchIcons(box);
-  }
-  // one shared scale for every row, from the hold line (zero) out to a round step past the furthest robot: numbered once
-  // in the panel's header and ruled straight down through every row (the solid rule is buy-and-hold, where bars start)
-  const vals = hero.chips.map((c) => c.vs).filter(isNum);
-  const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals);
-  const reach = Math.max(0.5, hi0 - lo0);
-  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((x) => reach / x <= 2.2) || 100;
-  const lo = lo0 < 0 ? -Math.ceil(-lo0 / step - 1e-9) * step : 0, hi = hi0 > 0 ? Math.ceil(hi0 / step - 1e-9) * step : 0;
-  const span = hi - lo || step;
-  const z = -lo / span;
-  const zPct = (z * 100).toFixed(1) + "%";
-  const ticks = [];
-  for (let x = lo; x <= hi + 1e-9; x += step) ticks.push(x);
-  const tickPct = (x) => (((x - lo) / span) * 100).toFixed(2) + "%";
-  const sc = box.querySelector(".chip-ax .sc"), rule = box.querySelector(".chip-rule .sc");
-  if (sc) {
-    const fmtT = (x) => (Math.abs(x) < 1e-9 ? "Hold" : (x > 0 ? "+" : MINUS) + fmtNum(Math.abs(x), 0, 1) + "%");
-    const end = (x, i) => (i === 0 && ticks.length > 1 ? " first" : i === ticks.length - 1 && ticks.length > 1 ? " last" : "");
-    setHtml(sc, ticks.map((x, i) => '<span class="' + (Math.abs(x) < 1e-9 ? "z" : "off") + end(x, i) + '" style="left:' + tickPct(x) + '">' + fmtT(x) + "</span>").join(""));
-    setHtml(rule, ticks.map((x) => '<i class="' + (Math.abs(x) < 1e-9 ? "z" : "off") + '" style="left:' + tickPct(x) + '"></i>').join(""));
-  }
-  box.title = "Each robot on its own against buy-and-hold: how far its value ends above or below holding. The solid rule is hold.";
-  hero.chips.forEach((c) => {
-    const b = box.querySelector('[data-sid="' + c.s.id + '"]');
-    if (!b) return;
-    const dir = isNum(c.vs) ? direction(c.vs, 2) : "flat";
-    const bar = b.querySelector(".cb");
-    bar.className = "cb " + dir;
-    bar.style.setProperty("--z", zPct);
-    const w = isNum(c.vs) ? (Math.abs(c.vs) / span) * 100 : 0;
-    const fill = bar.querySelector(".fill");
-    fill.style.width = w.toFixed(1) + "%";
-    fill.style.left = dir === "down" ? "auto" : zPct;
-    fill.style.right = dir === "down" ? "calc(100% - " + zPct + ")" : "auto";
-    const v = b.querySelector(".cv");
-    const html = isNum(c.vs) ? arrow(dir) + esc(signedNum(c.vs, 2)) + "<small>%</small>" : "\u2013";
-    if (v.innerHTML !== html) v.innerHTML = html;
-    v.className = "cv " + dir;
-    b.setAttribute("aria-pressed", String(hero.solo === c.s.id));
-    b.setAttribute("aria-label", plainName(c.s) + (isNum(c.vs) ? ": " + signedPct(c.vs) + " against buy-and-hold on its own, for the whole period. Press to show it alone." : ": no result yet"));
-    b.title = plainName(c.s) + " on its own, whole period: " + (isNum(c.ret) ? signedPct(c.ret) + " vs buy-and-hold " + signedPct(c.holdRet) : "no result yet");
-    b.disabled = !isNum(c.ret);
-  });
+/** The hero's actions: replay the period, and while one robot races alone, the way back to the whole fund. */
+function renderSolo() {
+  const on = !!hero.solo;
+  $("solo-off").hidden = !on;
+  $("stage").classList.toggle("soloed", on);
 }
 /** Paint one moment: the headline, the towers, the overlay and the timeline strip. */
 function display(v) {
@@ -599,9 +550,9 @@ function display(v) {
   // the opening replay is a flourish, not a question: it moves the towers but keeps the headline free of dates
   const past = !v.solo && v.frac < 0.98 && !hero.intro;
   const heroEl = $("hero");
-  heroEl.className = "hero " + cls + (past ? " past" : "") + (v.solo ? " solo" : "");
+  heroEl.className = "hero " + cls + (Math.abs(gap) < 9.995 ? " short" : "") + (past ? " past" : "") + (v.solo ? " solo" : "");
   // the moment shown is named once, in the verdict line: "on 18 Dec" while looking back, the robot's name when soloed
-  const when = v.solo ? '<span class="wh">' + esc(plainName(v.solo.s)) + " alone</span>" : past ? '<span class="wh">on ' + esc(dayFmt.format(v.t)) + "</span>" : "";
+  const when = v.solo ? '<span class="wh">' + esc(plainName(v.solo.s)) + " alone</span>" : past ? '<span class="wh">on ' + esc(dayFmt.format(v.t)) + "</span>" : '<span class="pd">' + esc(periodWords()) + "</span>";
   setHtml($("h-num"), bigNumber(gap));
   setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>" + when);
   const fr = (v.f / base - 1) * 100, hr = (v.h / base - 1) * 100;
@@ -671,7 +622,9 @@ function layoutOverlay(v) {
   fill(tf, v.f, fr); fill(th, v.h, hr);
   tf.dataset.c = direction(v.f - v.h, 2);
   const ly = Math.max(A.footF.y, A.footH.y) + (stacked ? 8 : 18);
-  at(tf, A.footF.x, ly); at(th, A.footH.x, ly);
+  // on a small stage the towers stand closer than their values are wide: the plaques move apart by just what is missing
+  const push = Math.max(0, (tf.offsetWidth + th.offsetWidth) / 2 + (stacked ? 14 : 22) - Math.abs(A.footH.x - A.footF.x)) / 2 * Math.sign(A.footH.x - A.footF.x || 1);
+  at(tf, A.footF.x - push, ly); at(th, A.footH.x + push, ly);
   // the gap's dollar size, on the slice of the fund tower that is the gap (the coral glass, or the green top)
   const g = o["o-gap"], G = A.gap, dv = v.f - v.h;
   const show = !!G && Math.abs(dv) >= 0.5 && !hero.drag;
@@ -680,7 +633,7 @@ function layoutOverlay(v) {
     const d = dv > 0 ? "up" : "down";
     setHtml(g, (dv > 0 ? "+" : MINUS) + esc(money(Math.abs(dv), { dp: 0 })));
     if (g.className !== "o-gap num " + d) g.className = "o-gap num " + d;
-    const x = Math.min(G.lo.x, G.hi.x), y = (G.lo.y + G.hi.y) / 2;
+    const x = Math.max(Math.min(G.lo.x, G.hi.x), narrowQuery.matches ? g.offsetWidth + 22 : -1e9), y = (G.lo.y + G.hi.y) / 2;
     g.style.setProperty("--gh", Math.max(6, Math.abs(G.lo.y - G.hi.y) - 2).toFixed(1) + "px");
     at(g, x, y);
   }
@@ -722,8 +675,8 @@ function buildStrip() {
   const span = hero.t1 - hero.t0 || 1;
   const tickList = tickTimes(hero.t0, hero.t1, 12);
   // each day rule gets its date under the plot (axis ticks, like the % levels), clear of the start and Now labels
-  const days = $("sc-days");
-  if (days) setHtml(days, tickList.filter((x) => { const fx = (x.t - hero.t0) / (hero.t1 - hero.t0 || 1); return fx > 0.07 && fx < 0.94; })
+  const days = $("sc-days"), dw = svg.clientWidth || (narrowQuery.matches ? 300 : 1100);
+  if (days) setHtml(days, tickList.filter((x) => { const fx = (x.t - hero.t0) / (hero.t1 - hero.t0 || 1); return fx * dw > (narrowQuery.matches ? 22 : 104) && (1 - fx) * dw > (narrowQuery.matches ? 18 : 92); })
     // r19: on a phone the period's own ends are hidden, so the first day tick names its month; r20: on a desktop
     // every day tick names its month, so the axis reads one way from the start date to Now
     .map((x, i) => '<span style="left:' + (((x.t - hero.t0) / (hero.t1 - hero.t0 || 1)) * 100).toFixed(2) + '%">' + esc((!narrowQuery.matches || i === 0) && !/\d:\d/.test(x.label) ? dateFmt.format(x.t) : /^\d+$/.test(x.label) || /\d:\d/.test(x.label) ? x.label : String(new Date(x.t).getDate())) + "</span>").join(""));
@@ -829,7 +782,7 @@ function layoutHero() {
   const mode = w >= 560 ? "wide" : "stacked";
   // the timeline has its own band under the card now: the bottom padding only holds the name labels
   // the bottom padding holds the value plaques under the plinth
-  const pad = mode === "wide" ? { t: 44, r: 90, b: 104, l: 90 } : { t: 10, r: 84, b: 66, l: 84 };
+  const pad = mode === "wide" ? { t: 44, r: 90, b: 104, l: 90 } : { t: 10, r: 70, b: 66, l: 70 };
   sc.layout(mode, pad, w, h);
   sc.setDomain(hero.dom);
   setBackdrop();
@@ -852,7 +805,7 @@ function setBackdrop() {
   const narrow = narrowQuery.matches;
   sc.setBackdrop({
     off: [cr.left - sr.left - st.clientLeft, cr.top - sr.top - st.clientTop], stage: [st.clientWidth, st.clientHeight],
-    at: narrow ? [0.5, 0.6] : [0.66, 0.46], r: narrow ? [0.9, 0.6] : [0.6, 0.7], mid: narrow ? 0.62 : 0.58,
+    at: narrow ? [0.5, 0.42] : [0.66, 0.46], r: narrow ? [0.9, 0.6] : [0.6, 0.7], mid: narrow ? 0.62 : 0.58,
     hi: rgb(cs.getPropertyValue("--stage-hi")).slice(0, 3), lo: rgb(cs.getPropertyValue("--stage-lo")).slice(0, 3), end: rgb(cs.getPropertyValue("--stage-end")).slice(0, 3),
     warm: rgb(cs.getPropertyValue("--warm")), warmAt: [0.18, 0], warmR: [0.55, 0.6],
   });
@@ -877,7 +830,7 @@ function animatePos(target, ms) {
 function runReplay(ms) {
   if (!hero.pts.length) return;
   const end = hero.pts.length - 1;
-  hero.solo = null; hero.soloPreview = null; renderChips();
+  hero.solo = null; renderSolo();
   if (reduced) { hero.pos = end; display(heroTarget()); return; }
   hero.scrubbing = false;
   stopAnim();
@@ -891,12 +844,12 @@ function maybeIntro() {
   if (!reduced) { hero.intro = true; runReplay(1500); }
 }
 /** Swap the fund tower between the whole fund and one robot alone, with a short tween. */
-function setSolo(id, preview) {
-  if (preview) hero.soloPreview = id; else { hero.solo = id; hero.soloPreview = null; }
+function setSolo(id) {
+  hero.solo = id;
   stopAnim();
   hero.scrubbing = false;
   hero.pos = hero.pts.length - 1;
-  renderChips();
+  renderSolo();
   const to = heroTarget(), from = hero.shown || to;
   if (reduced) { display(to); return; }
   const t0 = performance.now(), tw = {};
@@ -914,7 +867,7 @@ function scrubTo(frac) {
   stopAnim();
   hero.intro = false;
   hero.soloTween = null;
-  if (hero.solo || hero.soloPreview) { hero.solo = null; hero.soloPreview = null; renderChips(); }
+  if (hero.solo) { hero.solo = null; renderSolo(); }
   hero.scrubbing = true;
   $("stage").classList.add("scrubbing");
   follow(posAtFrac(frac));
@@ -971,12 +924,12 @@ function bindHero() {
     }
     if (e.pointerType === "mouse" && !e.buttons) scrubTo(fracFromX(e.clientX));
   });
-  // the whole card is the scrub surface: a pointer anywhere over it (but its buttons and robot rows) looks back
+  // the whole card is the scrub surface: a pointer anywhere over it (but its buttons) looks back
   // to the moment straight below on the timeline; leaving the card springs back to now
   const stage = $("stage");
   stage.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" || e.buttons || grab || hero.drag) return;
-    if (!e.target.closest || e.target.closest("#chart, #scrub, button, a, .chip, .chips")) return;
+    if (!e.target.closest || e.target.closest("#chart, #scrub, button, a")) return;
     scrubTo(fracFromX(e.clientX));
   });
   stage.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !grab && !hero.drag) releaseScrub(); });
@@ -1035,20 +988,8 @@ function bindHero() {
   });
   $("view-live").addEventListener("click", () => setView("live"));
   $("view-replay").addEventListener("click", () => setView("replay"));
-  const chips = $("chips");
-  chips.addEventListener("pointerover", (e) => {
-    const b = e.target.closest(".chip");
-    if (b && e.pointerType === "mouse" && !b.disabled && hero.soloPreview !== b.dataset.sid) setSolo(b.dataset.sid, true);
-  });
-  chips.addEventListener("pointerout", (e) => {
-    const b = e.target.closest(".chip");
-    if (b && !b.contains(e.relatedTarget) && hero.soloPreview) setSolo(null, true);
-  });
-  chips.addEventListener("click", (e) => {
-    const b = e.target.closest(".chip");
-    if (!b || b.disabled) return;
-    setSolo(hero.solo === b.dataset.sid ? null : b.dataset.sid, false);
-  });
+  $("h-replay").addEventListener("click", () => $("play").click());
+  $("solo-off").addEventListener("click", () => { setSolo(null); $("h-replay").focus({ preventScroll: true }); });
   let pending = false;
   new ResizeObserver(() => {
     if (pending) return;
@@ -1075,7 +1016,7 @@ function springYaw() {
 function setView(view) {
   if (ui.view === view) return;
   ui.view = view; ui.viewChosen = true;
-  hero.solo = null; hero.soloPreview = null; hero.scrubbing = false;
+  hero.solo = null; hero.scrubbing = false;
   $("stage").classList.remove("scrubbing");
   renderHero();
 }
@@ -1104,7 +1045,7 @@ function tickTimes(t0, t1, max) {
 // ---------- small visuals ----------
 /** A robot's closed trades in the period, oldest first. */
 function closedTrades(kind, sid) {
-  return periodTrades(kind).filter((t) => t.strategy === sid && t.side === "sell" && isNum(t.realized_pnl))
+  return periodTrades(kind).filter((t) => (!sid || t.strategy === sid) && t.side === "sell" && isNum(t.realized_pnl))
     .slice().sort((a, b) => (toMs(a.time) || 0) - (toMs(b.time) || 0));
 }
 // ---------- the shared stage of the Strategies section (columns, drawn by columns.js) and the Markets section (coins) ----------
@@ -1197,17 +1138,18 @@ function standIcon(img, w, cx, by) {
 standIcon.boxes = {};
 const CLAY = {
   dark: { hold: "#c2cdcf", bot: "#1c958b", up: "#35c48d", cap: "#b4c0c3", bad: "#f0574c", badQuiet: "#bd5a50", good: "#35c48d", goodQuiet: "#3c8f70", gap: "#ff4f5f", rim: "#ff7a68", gapA: 0.12 },
-  light: { hold: "#b3c0c6", bot: "#21908a", up: "#2f8a62", cap: "#c3ced2", bad: "#d95a50", badQuiet: "#d6857c", good: "#2f8a62", goodQuiet: "#84b89e", gap: "#e0554c", rim: "#d0544c", gapA: 0.13 },
+  light: { hold: "#bcc8cd", bot: "#21908a", up: "#2f8a62", cap: "#c3ced2", bad: "#d95a50", badQuiet: "#d6857c", good: "#2f8a62", goodQuiet: "#84b89e", gap: "#e0554c", rim: "#d0544c", gapA: 0.13 },
 };
 const clay = () => CLAY[isLight() ? "light" : "dark"];
 
-// ---------- strategies: how many robots beat holding, and by how much each one missed ----------
+// ---------- strategies: which robot did better, each one measured from buy-and-hold ----------
 const PARAM_NAMES = { fast: "Fast EMA", slow: "Slow EMA", atr_period: "ATR period", atr_stop: "Trailing stop (x ATR)", window: "Average window", entry_z: "Buy below z-score", exit_z: "Sell at z-score", stop_pct: "Stop-loss %" };
 const PLAIN_HOW = {
   trend: "Buys when a market starts climbing and holds while it keeps going up. Sells when the climb fades.",
   meanrev: "Buys when a price drops well below its usual level and sells once it bounces back.",
 };
 const PLAY_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>';
+const INFO_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 9.2v4.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.3" r="1.25" fill="currentColor"/></svg>';
 const DOWN_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.2l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function renderStrategies() {
   const d = ui.data, box = $("strategies");
@@ -1219,31 +1161,39 @@ function renderStrategies() {
   });
   rows.sort((a, b) => (isNum(b.vs) ? b.vs : -Infinity) - (isNum(a.vs) ? a.vs : -Infinity));
   const scored = rows.filter((x) => isNum(x.vs)), dirOf = (x) => (isNum(x.vs) ? direction(x.vs, 2) : "flat");
-  const ahead = scored.filter((x) => dirOf(x) === "up").length;
-  // the answer: a score, its words, and one robot head per robot marked beaten or missed
-  setHtml($("strat-h"), scored.length ? '<span class="big">' + ahead + " of " + scored.length + '</span> <span class="say">' + (scored.length === 1 ? "robot beats" : "robots beat") + " buy &amp; hold</span>"
-    : '<span class="say">Strategies: waiting for a first result</span>');
-  const ways = new Set(scored.map(dirOf).filter((w) => w !== "flat"));
-  setHtml($("strat-x"), ways.size === 2 ? "Red is what a robot missed, green what it gained" : ways.has("down") ? "The red glass is what each robot missed" : ways.has("up") ? "The green block is what each robot gained" : "");
+  const ahead = scored.filter((x) => dirOf(x) === "up").length, best = scored[0];
+  // this section's own question is which robot did better, so its headline names one; the hero already says how the fund did
+  // (two robots within a tenth of a point of each other are level: naming one of them would make a race of a rounding)
+  const level = scored.length > 1 && scored[0].vs - scored[1].vs < 0.1 && dirOf(scored[0]) === dirOf(scored[1]);
+  setHtml($("strat-h"), !best ? "Strategies: waiting for a first result"
+    : level ? (scored.length === 2 ? "Both robots" : "The top two robots") + " finished level"
+    : scored.length === 1 ? esc(plainName(best.s)) + (ahead ? " beat" : " trails") + ' <span class="nb">buy &amp; hold</span>'
+    : ahead === scored.length ? esc(plainName(best.s)) + " leads the robots" : ahead ? esc(plainName(best.s)) + ' beat <span class="nb">buy &amp; hold</span>' : esc(plainName(best.s)) + " came closest");
+  setHtml($("strat-x"), scored.length > 1 ? ahead + " of " + scored.length + ' robots beat <span class="nb">buy &amp; hold</span>' : "");
+  // each column's own bracket, from the hold line to its top, says what the figure measures: no caption has to
   const ids = rows.map((x) => x.s.id).join(",");
   if (box._ids !== ids) {
     box.innerHTML = '<canvas aria-hidden="true"></canvas><div class="c-ax" aria-hidden="true"></div>' + (rows.length
-      ? icon("hold", 128, ' data-still data-stand="hold"') + '<div class="c-lab c-hold"><b class="l">Buy &amp; hold</b><b class="s">Hold</b><span class="c-sub">the line to beat</span></div>'
+      ? icon("hold", 128, ' data-still data-stand="hold"') + '<div class="c-lab c-hold"><b class="l">Buy &amp; hold</b><b class="s">Hold</b><span class="c-sub num"></span></div>'
       : '<div class="empty">' + icon("empty", 84) + "<span>No strategies yet</span></div>") +
       rows.map(({ s }) => '<div class="c-g" data-key="' + esc(s.id) + '"><button type="button" class="c-hit" data-solo="' + esc(s.id) + '"></button>' +
-        icon(STRAT_ICONS[s.id] || "hold", 200, ' data-still data-hover data-stand="' + esc(s.id) + '"') + '<b class="c-fig num" aria-hidden="true"></b>' +
-        '<div class="c-lab"><b class="l" aria-hidden="true">' + esc(plainName(s)) + '</b><b class="s" aria-hidden="true">' + esc(shortName(s)) + '</b>' +
-        '<div class="c-act"><i class="c-play" aria-hidden="true">' + PLAY_SVG + '<span><span class="wd">Watch </span>race</span></i><button type="button" class="c-how" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works, and its record">How it works</button></div></div>' +
+        icon(STRAT_ICONS[s.id] || "hold", 200, ' data-still data-hover data-stand="' + esc(s.id) + '"') + '<i class="c-dim" aria-hidden="true"></i><b class="c-fig num" aria-hidden="true"></b>' +
+        '<div class="c-lab"><div class="c-nm"><b class="l" aria-hidden="true">' + esc(plainName(s)) + '</b><b class="s" aria-hidden="true">' + esc(shortName(s)) + '</b>' +
+        '<button type="button" class="c-how" popovertarget="pop-' + esc(s.id) + '" title="How it works, and its record" aria-label="How the ' + esc(plainName(s)) + ' works, and its record">' + INFO_SVG + '</button></div>' +
+        '<i class="c-play" aria-hidden="true">' + PLAY_SVG + '<span><span class="wd">Watch </span>race</span></i></div>' +
         '<div class="pop" popover id="pop-' + esc(s.id) + '"></div></div>').join("");
     box._ids = ids;
     watchIcons(box);
   }
   ui.robots = rows;
+  // hold's own column carries the value the robots had to beat: the same figure as the hero's Hold
+  const sub = box.querySelector(".c-sub"), end = seriesFor(kind).pts.slice(-1)[0];
+  if (sub) setHtml(sub, end && isNum(end.h) ? "<b>" + esc(money(end.h, { dp: 0 })) + "</b> to beat" : "the line to beat");
   rows.forEach(({ s, r, ret, holdRet, vs, trades, winRate }) => {
     const g = box.querySelector('.c-g[data-key="' + CSS.escape(s.id) + '"]'), hit = g.querySelector(".c-hit");
     hit.disabled = !isNum(ret);
     hit.setAttribute("aria-label", plainName(s) + (isNum(vs) ? ": " + signedPct(vs) + " against buy-and-hold (its return " + signedPct(ret) + ", hold's " + signedPct(holdRet) + "). Race it alone against buy-and-hold." : ": no result yet"));
-    hit.title = isNum(vs) ? "Race it alone against buy-and-hold. The gaps are drawn to one scale; the columns fade out below it." : "Waiting for its first result";
+    hit.title = isNum(vs) ? "Race it alone against buy-and-hold. Every column is drawn to the scale on the left." : "Waiting for its first result";
     const closed = closedTrades(kind, s.id), sum = closed.reduce((a, t) => a + t.realized_pnl, 0);
     const worst = closed.reduce((m, t) => (m && m.realized_pnl <= t.realized_pnl ? m : t), null);
     const params = s.params || {}, row = (k, v) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>";
@@ -1267,23 +1217,31 @@ function layoutStrategies(p) {
   if (!n || W < 40 || H < 40) return;
   const G = colGeo(), C = clay(), tight = W < 640;
   // even columns: the scale on the left, then one equal slot per column, everything centred in its slot
-  const axis = tight ? 38 : 92, x0 = axis, step = (W - axis - (tight ? 4 : 40)) / (n + 1), X = (i) => x0 + (i + 0.5) * step;
+  const deep = Math.max(0, ...rows.map((x) => (isNum(x.vs) ? Math.abs(x.vs) : 0))) > 5; // two-digit levels need a wider scale on a phone
+  const axis = tight ? (deep ? 52 : 46) : 92, x0 = axis, step = (W - axis - (tight ? 4 : Math.min(96, W * 0.08))) / (n + 1), X = (i) => x0 + (i + 0.5) * step;
   const cw = Math.min(tight ? 92 : 178, step * (tight ? 0.74 : 0.5)), ppu = cw / (2 * G.HALF_W), hd = G.HALF_D * ppu;
-  const floor = H - (tight ? 112 : 142), fade = tight ? 70 : 118, top = tight ? 96 : 132;
+  // the columns stand on a floor, and the floor is a numbered level of the same scale: one round step below the furthest robot
+  const labY = H - (tight ? 104 : 118), foot = labY - (tight ? 20 : 34) - hd, beside = !tight && step - cw >= 150, top = tight ? 104 : beside ? 100 : 128;
   const vs = rows.map((x) => (isNum(x.vs) ? x.vs : 0)), hi = Math.max(0, ...vs), lo = Math.max(0, ...vs.map((v) => -v));
-  const reach = Math.max(40, floor - fade - hd - (tight ? 8 : 18) - top), scale = hi + lo > 0 ? reach / (hi + lo) : 0;
-  const line = top + hi * scale, base = -(floor - line);
+  const tick = [0.5, 1, 2, 5, 10, 20, 50, 100].find((t) => (hi + lo) / t <= 4) || 200, under = (Math.ceil(lo / tick - 1e-9) + (lo > 0 ? 1 : 3)) * tick;
+  const scale = Math.max(40, foot - top - (hi > 0 ? (beside ? 30 : cw * 0.42) : 0)) / (hi + under), line = foot - under * scale, base = -under * scale;
   box.classList.toggle("tight", tight);
-  const items = [];
-  const column = (x, y, color, glow) => items.push({ kind: "clay", x, lo: base, hi: y, color, fade, glow });
+  box.classList.toggle("beside", beside);
+  box.style.setProperty("--floor", foot.toFixed(1) + "px");
+  const items = [], glassFoot = tight ? 34 : 58;
+  const column = (x, y, color, glow) => {
+    items.push({ kind: "clay", x, lo: base - glassFoot, hi: base + 2, color, fade: glassFoot, alpha: isLight() ? 0.2 : 0.3 }); // its reflection in the floor
+    items.push({ kind: "shadow", x, y: base, alpha: isLight() ? 0.3 : 0.7 });
+    items.push({ kind: "clay", x, lo: base, hi: y, color, glow });
+  };
   column(X(0), 0, C.hold, 0);
   standIcon(box.querySelector('[data-stand="hold"]'), cw * 0.52, X(0), line + ppu * 0.2);
-  putAt(box.querySelector(".c-hold"), X(0), floor + (tight ? 10 : 14));
-  // the scale: 0% is buy-and-hold (the solid line), then round steps down (and up) across every column
-  const tick = [0.5, 1, 2, 5, 10, 20, 50, 100].find((t) => (hi + lo) / t <= 4) || 200, marks = [];
-  if (scale) for (let t = -Math.ceil(lo / tick) * tick; t <= hi + tick * 0.5; t += tick) if (line - t * scale < floor - fade * 0.55) marks.push(t);
+  putAt(box.querySelector(".c-hold"), X(0), labY);
+  // the scale: 0% is buy-and-hold (the solid line), then round steps down to the floor (and up) across every column
+  const marks = [];
+  for (let t = -under; t <= hi + tick * 0.5; t += tick) marks.push(t);
   const end = W - (tight ? 4 : 40);
-  setHtml(box.querySelector(".c-ax"), marks.map((t) => '<i class="' + (Math.abs(t) < 1e-9 ? "z" : "") + '" style="top:' + (line - t * scale).toFixed(1) + "px;left:" + (axis - (tight ? 4 : 16)) + "px;width:" + (end - axis + (tight ? 4 : 16)).toFixed(1) + 'px"></i><span class="num" style="top:' + (line - t * scale).toFixed(1) + "px;left:" + (axis - (tight ? 8 : 28)) + 'px">' + (Math.abs(t) < 1e-9 ? "0" : esc(signedNum(t, tick < 1 ? 1 : 0))) + "%</span>").join(""));
+  setHtml(box.querySelector(".c-ax"), '<b class="k-floor"></b>' + marks.map((t) => '<i class="' + (Math.abs(t) < 1e-9 ? "z" : "") + '" style="top:' + (line - t * scale).toFixed(1) + "px;left:" + (axis - (tight ? 4 : 16)) + "px;width:" + (end - axis + (tight ? 4 : 16)).toFixed(1) + 'px"></i><span class="num" style="top:' + (line - t * scale).toFixed(1) + "px;left:" + (axis - (tight ? 8 : 28)) + 'px">' + (Math.abs(t) < 1e-9 ? "0" : esc(signedNum(t, tick < 1 ? 1 : 0))) + "%</span>").join(""));
   rows.forEach((x, i) => {
     const g = box.querySelector('.c-g[data-key="' + CSS.escape(x.s.id) + '"]'), cx = X(i + 1), glow = (p.glow[x.s.id] || 0) * 0.2;
     const y = vs[i] * scale * p.grow, dir = isNum(x.vs) ? direction(x.vs, 2) : "flat";
@@ -1295,10 +1253,16 @@ function layoutStrategies(p) {
     fig.className = "c-fig num " + dir;
     fig.style.opacity = p.grow < 1 ? p.grow.toFixed(2) : ""; // always the true figure: it fades in, it never counts through values that were not
     setHtml(fig, isNum(x.vs) ? esc(signedNum(x.vs, 2)) + "<small>%</small>" : "\u2013");
-    // on its own column's axis, over the rim that marks what holding made
-    putAt(fig, cx, line - Math.max(0, y) - hd - (tight ? 20 : 36) - (y > 0 ? cw * 0.42 : 0));
-    putAt(g.querySelector(".c-lab"), cx, floor + (tight ? 10 : 14));
-    const hit = g.querySelector(".c-hit"), t = line - Math.max(0, vs[i] * scale) - hd - (tight ? 42 : 76), inset = tight ? 2 : 14;
+    // beside the gap it measures, on a bracket that runs exactly from the hold line to the column's top; over the column when narrow
+    const dim = g.querySelector(".c-dim"), gh = Math.abs(y), dx = cx + cw / 2 + 12;
+    dim.hidden = !beside || gh < 6;
+    putAt(dim, dx, Math.min(line, line - y));
+    dim.style.height = gh.toFixed(1) + "px";
+    dim.className = "c-dim " + dir;
+    if (!beside) putAt(fig, cx, line - Math.max(0, y) - hd - (tight ? 20 : 28) - (y > 0 ? cw * 0.3 : 0)); // clear of the icon standing on a raised top
+    else putAt(fig, dx + 20, line - y / 2);
+    putAt(g.querySelector(".c-lab"), cx, labY);
+    const hit = g.querySelector(".c-hit"), t = line - Math.max(0, vs[i] * scale) - hd - (tight ? 42 : 16), inset = tight ? 2 : 14;
     putAt(hit, cx - step / 2 + inset, t);
     hit.style.width = (step - 2 * inset).toFixed(1) + "px";
     hit.style.height = (H - (tight ? 6 : 18) - t).toFixed(1) + "px";
@@ -1310,7 +1274,7 @@ function bindStrategies() {
   $("strategies").addEventListener("click", (e) => {
     const b = e.target.closest(".c-hit");
     if (!b || b.disabled) return;
-    setSolo(b.dataset.solo, false);
+    setSolo(b.dataset.solo);
     $("stage").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   });
 }
@@ -1368,15 +1332,15 @@ function renderMarkets() {
   document.querySelectorAll("#mkt-tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === (prices ? "prices" : "results"))));
   if (prices) {
     const moved = markets.filter((m) => isNum(m.change_24h_pct)), ups = moved.filter((m) => direction(m.change_24h_pct, 1) === "up").length;
-    setHtml($("mkt-h"), moved.length ? '<span class="big">' + ups + " of " + moved.length + '</span> <span class="say">markets rose in 24 hours</span>' : '<span class="say">Markets: waiting for prices</span>');
+    setHtml($("mkt-h"), moved.length ? ups + " of " + moved.length + ' markets rose in <span class="nb">24 hours</span>' : "Markets: waiting for prices");
     setHtml($("mkt-x"), "Each line runs from the price 24 hours ago (dashed) to now, on one scale.");
   } else {
-    const word = dir === "down" ? "lost by the robots" : dir === "up" ? "made by the robots" : "the robots broke even";
-    setHtml($("mkt-h"), syms.length ? '<span class="big ' + dir + '">' + esc(money(total, { sign: true, dp: 0 })) + '</span> <span class="say">' + word + (dir !== "flat" ? ', <b class="nb">most on ' + esc(coinName(key)) + "</b>" : "") + "</span>"
-      : '<span class="say">Markets: no closed trades yet</span>');
+    // one scope for this section and the trades below it: the closed trades the page holds (a period's latest ones)
+    const shut = closedTrades(kind).length, part = st && st.trades > shown;
+    setHtml($("mkt-h"), !syms.length ? "Markets: no closed trades yet" : dir === "flat" ? "The markets evened out" : esc(coinName(key)) + (dir === "down" ? " trades lost the most" : " trades made the most"));
     const signs = new Set(syms.map((k) => direction(nets[k], 0))), one = signs.size === 1 ? [...signs][0] : "";
-    setHtml($("mkt-x"), !syms.length ? "" : (one === "down" ? "The bigger the coin, the more it lost" : one === "up" ? "The bigger the coin, the more it made" : "The bigger the coin, the bigger the result") +
-      (st && st.trades > shown ? ', <span class="nb">latest ' + shown + " of " + fmtNum(st.trades, 0, 0) + " trades</span>" : ""));
+    setHtml($("mkt-x"), !syms.length ? "" : '<b class="' + dir + '">' + esc(money(total, { sign: true, dp: 0 })) + "</b> over " + (part ? "the last " : "") + shut + (shut === 1 ? " trade. " : " trades. ") +
+      '<span class="nb">' + (one === "down" ? "Coin size is the loss." : one === "up" ? "Coin size is the profit." : "Coin size is the money won or lost.") + "</span>");
   }
   const ids = markets.map((m) => m.symbol).join(",");
   if (box._ids !== ids) {
@@ -1448,14 +1412,14 @@ function layoutMarkets(p) {
   if (!n || W < 40 || H < 40) return;
   const prices = ui.mktView === "prices", tight = W < 640;
   box.classList.toggle("tight", tight);
-  const pad = tight ? 10 : 40, floor = H - (prices ? (tight ? 168 : 228) : tight ? 104 : 164), room = floor - 6 + (tight ? 0 : 44), least = tight ? 80 : 150;
+  const pad = tight ? 10 : 40, floor = H - (prices ? (tight ? 172 : 244) : tight ? 130 : 198), room = floor - 6 + (tight ? 0 : 44), least = tight ? 80 : 150;
   const most = Math.max(0, ...list.map((c) => (isNum(c.net) ? Math.abs(c.net) : 0)));
   // area to the dollars, so the height goes with the square root; a result too small to see keeps a small coin
   const k = list.map((c) => (prices || !most ? 0.62 : Math.max(0.3, Math.sqrt(Math.abs(c.net || 0) / most))));
   const slots = (D) => k.map((x) => Math.max(least, x * D * COIN_RATIO));
-  let D = Math.min(room, 372);
+  let D = Math.min(room, 312);
   while (D > 60 && slots(D).reduce((a, b) => a + b, 0) + (n - 1) * (tight ? 4 : 34) > W - 2 * pad) D -= 2;
-  const w = slots(D), gap = Math.min(tight ? 14 : 84, (W - 2 * pad - w.reduce((a, b) => a + b, 0)) / Math.max(1, n - 1));
+  const w = slots(D), gap = Math.min(tight ? 14 : 116, (W - 2 * pad - w.reduce((a, b) => a + b, 0)) / Math.max(1, n - 1));
   let x = (W - w.reduce((a, b) => a + b, 0) - gap * (n - 1)) / 2;
   box.style.setProperty("--floor", floor.toFixed(1) + "px");
   list.forEach((c, i) => {
@@ -1465,7 +1429,7 @@ function layoutMarkets(p) {
     coin.style.setProperty("--h", h.toFixed(1) + "px");
     coin.style.setProperty("--grow", (0.82 + 0.18 * p.grow).toFixed(3));
     coin.style.opacity = p.grow < 1 ? Math.min(1, p.grow * 1.6).toFixed(2) : "";
-    putAt(lab, cx, floor + (tight ? 22 : 38));
+    putAt(lab, cx, floor + (tight ? 28 : 46));
     lab.style.width = (prices ? Math.min(slot, 220) : slot).toFixed(1) + "px";
     const t = Math.max(2, floor - h - 16);
     putAt(hit, cx - slot / 2, t);
@@ -1509,22 +1473,23 @@ function bindMarkets() {
   });
   box.addEventListener("pointerleave", clear);
 }
-/** Bring one market's trades forward: scroll to them, mark its row, quiet the others until Escape or a press elsewhere. */
+/** Bring one market's trades forward: scroll to them and light its bars until Escape, a second press or a press elsewhere. */
 function focusTrades(sym) {
   if (ui.tab === "log") { ui.tab = ui.logKind === "live" ? "trades" : "replay"; ui.tabChosen = true; }
   ui.focusSym = sym;
   renderActivity();
   markTrades();
   $("activity").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-  const row = document.querySelector("#act-body .tl-row.pick");
-  if (row) row.focus({ preventScroll: true });
+  const pick = document.querySelector('#act-body .t-pick[aria-pressed="true"]');
+  if (pick) pick.focus({ preventScroll: true });
 }
 function markTrades() {
-  const tl = document.querySelector("#act-body .tl.ord");
-  if (!tl) return;
+  const box = document.querySelector("#act-body .t-all");
+  if (!box) return;
   let hit = false;
-  tl.querySelectorAll(".tl-row").forEach((r) => { const on = r.dataset.sym === ui.focusSym; hit = hit || on; r.classList.toggle("pick", on); if (on) r.tabIndex = -1; else r.removeAttribute("tabindex"); });
-  tl.classList.toggle("picking", hit);
+  box.querySelectorAll(".t-pick").forEach((b) => { const on = b.dataset.sym === ui.focusSym; hit = hit || on; b.setAttribute("aria-pressed", String(on)); });
+  box.querySelectorAll(".t-bar").forEach((b) => b.classList.toggle("off", hit && b.dataset.sym !== ui.focusSym));
+  box.classList.toggle("picking", hit);
 }
 function clearTradesPick() { if (ui.focusSym) { ui.focusSym = null; markTrades(); } }
 function flash(el, up) {
@@ -1585,7 +1550,7 @@ function watchReveal(el) {
   queueReveal();
 }
 
-// ---------- trades: a timeline per market (buys, sells, time held); the table lives behind Log ----------
+// ---------- trades: every closed trade as one bar, in order; the table lives behind Log ----------
 const SIDE_SVG = { buy: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11.5V2.5M3 6.5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   sell: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M3 7.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' };
 /** The signal behind a trade in plain words; the engine's exact rule stays in the Log. */
@@ -1621,139 +1586,67 @@ function periodStats(kind) {
   }
   return { trades, win };
 }
-/** Width of a timeline track in pixels, for clustering markers that would overlap. */
-function trackWidth() {
-  const tr = document.querySelector("#act-body .tl-track");
-  if (tr && tr.clientWidth) return tr.clientWidth;
-  const body = $("act-body");
-  return Math.max(160, (body.clientWidth || 1000) - (narrowQuery.matches ? 82 : 102));
-}
+/** Every closed trade in order, one bar each: up for a profit, down for a loss, its length the dollars on one numbered
+ *  scale. Under it the four markets, each with its own count of winners; pressing one lights its bars. */
 function timeline(kind) {
-  const d = ui.data, bt = d.backtest;
   const list = periodTrades(kind).slice().sort((a, b) => (toMs(a.time) || 0) - (toMs(b.time) || 0));
-  let t0, t1;
-  if (kind === "replay") { t0 = toMs(bt && bt.from); t1 = toMs(bt && bt.to); }
-  else { t0 = toMs(d.account && d.account.inception); t1 = toMs(d.status && d.status.last_update) || Date.now(); }
-  const times = list.map((t) => toMs(t.time)).filter((x) => x != null);
-  if (t0 == null && times.length) t0 = Math.min(...times);
-  if (t1 == null && times.length) t1 = Math.max(...times);
-  if (t0 == null || t1 == null || t1 <= t0) { ui.tlAxis = null; return emptyBlock("empty", "No trades yet"); }
-  if (times.length) {
-    // the axis starts at the first trade shown, so no stretch of the track is empty by construction
-    const first = Math.min(...times), last = Math.max(...times);
-    t1 = Math.max(t1, last);
-    t0 = Math.max(t0, first - (t1 - first) * 0.03);
-    t0 = Math.min(t0, first);
-    // a little air after the last result, so the newest stem never sits on the card's edge
-    t1 += (t1 - t0) * 0.015;
-  }
-  const span = t1 - t0;
-  ui.tlAxis = { kind, t0, t1 };
-  const X = (t) => (((t - t0) / span) * 100).toFixed(3) + "%";
-  const syms = (d.markets || []).map((m) => m.symbol);
-  list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
+  const sells = list.filter((t) => t.side === "sell" && isNum(t.realized_pnl) && toMs(t.time) != null), n = sells.length;
   ui.tlTrades = list;
-  // r20: a win-loss strip per market (Tufte): its closed trades in order, oldest to newest, one evenly spaced bar
-  // each, up for a profit and down for a loss, the bar's length its dollars on one scale for every row. Even
-  // spacing fills the row, so the eye reads the red/green balance (the heading's question) without hunting for
-  // marks on an empty time axis. Rows denser than one bar per 9 px merge neighbours into one bar (their net).
-  const sells = list.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
-  const tw = trackWidth();
-  const groupsBy = {};
-  for (const sym of syms) {
-    const mine = sells.filter((t) => t.symbol === sym);
-    const per = Math.max(1, Math.ceil(mine.length / Math.max(1, Math.floor(tw / 9))));
-    const groups = [];
-    for (let i = 0; i < mine.length; i += per) {
-      const items = mine.slice(i, i + per);
-      groups.push({ items, t0: toMs(items[0].time), t1: toMs(items[items.length - 1].time), pnl: items.reduce((x, t) => x + t.realized_pnl, 0) });
-    }
-    groupsBy[sym] = groups;
+  ui.tlAxis = n ? { kind } : null;
+  if (!n) return emptyBlock("empty", "No closed trades yet");
+  const tight = narrowQuery.matches, body = $("act-body");
+  const gut = tight ? 42 : 70, W = Math.max(200, (body.clientWidth || 1200) - (tight ? 40 : 80) - gut), H = tight ? 176 : 248, tag = tight ? 28 : 36;
+  const top = Math.max(0, ...sells.map((t) => t.realized_pnl)), low = Math.max(0, ...sells.map((t) => -t.realized_pnl));
+  const k = H / (top + low || 1), zero = tag + top * k, full = tag + H + tag;
+  // bars share the width evenly; a young fund's few trades keep a sensible pitch instead of stretching across it
+  const pitch = Math.min(W / n, 64), x0 = (W - pitch * n) / 2, bw = Math.max(2, Math.min(28, pitch * 0.66));
+  const X = (i) => x0 + (i + 0.5) * pitch;
+  const best = top > 0 ? sells.findIndex((t) => t.realized_pnl === top) : -1, worst = low > 0 ? sells.findIndex((t) => t.realized_pnl === -low) : -1;
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000].find((t) => t * k >= 40 && (top + low) / t <= 6) || Math.max(top, low, 1);
+  let grid = "";
+  for (let v = -Math.floor(low / step) * step; v <= top + 1e-9; v += step) {
+    const z = Math.abs(v) < 1e-9;
+    grid += '<i class="t-ln' + (z ? " z" : "") + '" style="top:' + (zero - v * k).toFixed(1) + 'px"><span class="num">' + (z ? "$0" : esc(money(v, { sign: true, dp: 0 }))) + "</span></i>";
   }
-  const all = Object.values(groupsBy).flat();
-  const maxPnl = Math.max(1, ...all.map((g) => Math.abs(g.pnl)));
-  // r21: a linear dollar scale (the sqrt scale made every bar look alike): a $5 trade is a stub, the worst a long bar
-  const H = narrowQuery.matches ? 19 : 32;
-  const stemH = (v) => Math.round(4 + H * Math.min(1, Math.abs(v) / maxPnl));
-  // the two results worth naming, across every row: the biggest loss and the biggest win, labelled at their bars
-  const worstG = all.filter((g) => g.pnl < 0).sort((a, b) => a.pnl - b.pnl)[0] || null;
-  const bestG = all.filter((g) => g.pnl > 0).sort((a, b) => b.pnl - a.pnl)[0] || null;
-  let rows = "";
-  for (const sym of syms) {
-    const closed = sells.filter((t) => t.symbol === sym);
-    const net = closed.reduce((a, t) => a + t.realized_pnl, 0);
-    const wins = closed.filter((t) => t.realized_pnl > 0).length;
-    const groups = groupsBy[sym], n = groups.length;
-    // one bar width for the whole strip: the densest row sets it, so bars compare like for like across rows
-    let track = '<i class="tl-line"></i>';
-    groups.forEach((g, i) => {
-      const mid = (g.t0 + g.t1) / 2, res = direction(g.pnl, 2), h = stemH(g.pnl);
-      const one = g.items.length === 1;
-      const label = one ? "Sold " + coinName(sym) + ", " + fullTime(g.items[0].time) + ", " + money(g.pnl, { sign: true })
-        : g.items.length + " sells in " + coinName(sym) + " around " + fullTime(mid) + ", " + money(g.pnl, { sign: true }) + " realized";
-      const data = one ? ' data-i="' + list.indexOf(g.items[0]) + '"' : ' data-c="' + g.items.map((t) => list.indexOf(t)).join(",") + '"';
-      const lx = ((i + 0.5) / n) * 100, star = g === worstG || g === bestG;
-      track += '<button type="button" class="tl-m stem ' + res + (star ? " star" : "") + '" style="left:' + lx.toFixed(3) + "%;--h:" + h + 'px" data-t="' + Math.round(mid) + '"' + data + ' aria-label="' + esc(label) + '"></button>';
-      // the tag goes on the side whose neighbour bar (same side of the line) is shorter, so it never covers a bar
-      const clash = (k) => { const o = groups[k]; return !o ? 0 : direction(o.pnl, 2) === res ? stemH(o.pnl) : 0; };
-      const flip = lx > 90 || (lx >= 10 && clash(i - 1) < clash(i + 1));
-      if (star) track += '<span class="tl-ann ' + res + (flip ? " flip" : "") + '" style="left:' + lx.toFixed(3) + "%;--h:" + h + 'px" aria-hidden="true"><b>' + arrow(res) + esc(money(g.pnl, { sign: true, dp: 0 })) + "</b>" + (g === worstG ? "worst" : "best") + "</span>";
-    });
-    const idTitle = coinName(sym) + (closed.length ? ": " + wins + " of " + closed.length + " closed trades made money, " + money(net, { sign: true, dp: 0 }) + " realized" : "");
-    // each row answers the heading's question for its market: the share of its closed trades that made money,
-    // as a ring (won arc over a lost track) beside its figure
-    const wp = closed.length ? (wins / closed.length) * 100 : 0;
-    // r21: a market where every closed trade lost is the strip's most telling fact, so its row says it outright
-    const allLost = closed.length >= 3 && wins === 0;
-    const winHtml = '<span class="tl-net' + (allLost ? " lost" : "") + '" title="' + esc(idTitle) + '">' + (closed.length ? '<span class="tn"><b>' + esc(fmtNum(wp, 0, 0)) + "%</b><span>" + esc(allLost ? "all " + closed.length + " lost" : wins + " of " + closed.length) + "</span></span>" : "\u2013") + "</span>";
-    rows += '<div class="tl-row' + (allLost ? " lost" : "") + '" data-sym="' + esc(sym) + '"><div class="tl-id" title="' + esc(idTitle) + '">' + (COIN_ART[sym] ? '<img class="tl-coin" src="' + COIN_ART[sym] + '" data-art="' + COIN_ART[sym] + '" alt="">' : icon("empty", 64, " data-still")) + '<span class="sr-only">' + esc(idTitle) + "</span>" +
-      '</div><div class="tl-track" style="--bw:' + Math.max(4, Math.min(34, (tw / Math.max(1, ...Object.values(groupsBy).map((x) => x.length))) * 0.56)).toFixed(1) + 'px">' + track + "</div>" + winHtml + "</div>";
-  }
-  // the strip runs in trade order, so its axis says so: the first trade's day on the left, the latest on the right
-  const firstT = sells.length ? Math.min(...sells.map((t) => toMs(t.time))) : t0;
-  const axis = '<div class="tl-axis"><span class="tl-gut"></span><div class="tl-ax ord" aria-hidden="true"><span class="s">' + esc(dateFmt.format(firstT)) + '</span><i class="ar"></i><span class="e">' + (kind === "live" ? "Now" : "Latest") + "</span></div></div>";
-  return '<div class="tl ord">' + rows + axis + "</div>";
+  // a day's name sits at its first trade; a day too close to the last name, or to the edge, keeps only its tick
+  let days = "", prev = null, lastX = -1e9;
+  sells.forEach((t, i) => {
+    const at = toMs(t.time);
+    if (prev != null && sameDay(prev, at)) return;
+    const x = x0 + i * pitch, first = prev == null, room = x - lastX >= (tight ? (lastX > x0 ? 34 : 50) : 84) && W - x >= (tight ? 20 : 58);
+    prev = at;
+    days += '<i class="t-day" style="left:' + x.toFixed(1) + 'px">' + (room ? "<span>" + esc(tight && !first ? String(new Date(at).getDate()) : dayFmt.format(at)) + "</span>" : "") + "</i>";
+    if (room) lastX = x;
+  });
+  const bars = sells.map((t, i) => {
+    const v = t.realized_pnl, res = direction(v, 2), h = Math.max(3, Math.abs(v) * k);
+    return '<button type="button" class="t-bar ' + res + '" tabindex="' + (i === n - 1 ? 0 : -1) + '" style="left:' + X(i).toFixed(2) + "px;top:" + (v > 0 ? zero - h : zero).toFixed(1) + "px;height:" + h.toFixed(1) + 'px" data-i="' + list.indexOf(t) + '" data-sym="' + esc(t.symbol) + '" data-t="' + toMs(t.time) +
+      '" aria-label="' + esc("Sold " + coinName(t.symbol) + ", " + fullTime(t.time) + ", " + money(v, { sign: true })) + '"></button>';
+  }).join("");
+  // the two longest bars carry their value past their own tip, where nothing else reaches
+  const half = tight ? 44 : 62, name = (i, word) => (i < 0 ? "" : '<span class="t-tag ' + (word === "best" ? "up" : "down") + '" style="left:' + Math.max(half, Math.min(W - half, X(i))).toFixed(1) + "px;top:" + (word === "best" ? 0 : tag + H).toFixed(1) + 'px" aria-hidden="true"><b class="num">' + esc(money(sells[i].realized_pnl, { sign: true, dp: 0 })) + "</b> " + word + "</span>");
+  const syms = (ui.columns || []).map((c) => c.sym);
+  sells.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
+  const picks = syms.map((sym) => {
+    const mine = sells.filter((t) => t.symbol === sym), won = mine.filter((t) => t.realized_pnl > 0).length;
+    return '<button type="button" class="t-pick" data-sym="' + esc(sym) + '" aria-pressed="false"' + (mine.length ? "" : " disabled") + ' aria-label="' + esc(coinName(sym) + ": " + won + " of " + mine.length + " closed trades made money. Light its bars.") + '">' +
+      (COIN_ART[sym] ? '<img class="t-coin" src="' + COIN_ART[sym] + '" data-art="' + COIN_ART[sym] + '" alt="">' : "") + "<span><b>" + esc(coinName(sym)) + '</b><span class="num">' + (mine.length ? won + " of " + mine.length + " won" : "no trades") + "</span></span></button>";
+  }).join("");
+  return '<div class="t-all"><div class="t-plot" role="group" aria-label="Closed trades, oldest to newest. Arrow keys move between them." style="height:' + (full + 34) + "px;--gut:" + gut + "px;--bw:" + bw.toFixed(1) + "px;--end:" + full + 'px"><div class="t-in">' + grid + days + bars + name(best, "best") + name(worst, "worst") + "</div></div>" +
+    '<div class="t-picks" role="group" aria-label="Show one market">' + picks + "</div></div>";
 }
-/** The hero's moment on the trades timeline: a playhead that follows the towers (and moves them when the track is pointed at). */
+/** The hero's moment on the trades: those not yet made at that time are dimmed. */
 function updatePlayhead(v) {
-  const tl = document.querySelector("#act-body .tl.ord");
-  if (tl) {
-    // r20: the strip runs in trade order, so the hero's moment shows as the trades not yet made at that time, dimmed
-    const ax = ui.tlAxis, heroKind = ui.view === "live" ? "live" : "replay";
-    const on = !!(ax && v && hero.pts.length && ax.kind === heroKind && !v.solo && v.frac < 0.999);
-    tl.classList.toggle("past", on);
-    tl.querySelectorAll(".tl-m").forEach((b) => b.classList.toggle("later", on && +b.dataset.t > v.t));
-    return;
-  }
-  const el = document.querySelector("#act-body .tl-play");
-  if (!el) return;
-  const ax = ui.tlAxis, heroKind = ui.view === "live" ? "live" : "replay";
-  if (!ax || !v || !hero.pts.length || ax.kind !== heroKind || v.solo || ui.tab === "log") { el.hidden = true; return; }
-  const f = (v.t - ax.t0) / (ax.t1 - ax.t0);
-  // at the present the playhead says nothing new (the track already ends there): it shows only while looking back
-  if (f < -0.002 || f > 1.002 || v.frac > 0.999) { el.hidden = true; return; }
-  el.hidden = false;
-  el.style.setProperty("--f", Math.max(0, Math.min(1, f)).toFixed(4));
-  const gap = gapPct(v.f, v.h), cls = direction(gap, 2);
-  const end = v.frac > 0.999;
-  el.className = "tl-play " + cls + (end ? " end" : " past") + (f > 0.8 ? " flip" : "");
-  setHtml(el.querySelector(".tp-flag"), end ? "Now" : "<b>" + arrow(cls) + esc(signedNum(gap, 2)) + "%</b> " + esc(fullFmt.format(v.t)));
+  const box = document.querySelector("#act-body .t-all");
+  if (!box) return;
+  const ax = ui.tlAxis, on = !!(ax && v && hero.pts.length && ax.kind === (ui.view === "live" ? "live" : "replay") && !v.solo && v.frac < 0.999);
+  if (!on && !box._past) return;
+  box._past = on;
+  box.querySelectorAll(".t-bar").forEach((b) => b.classList.toggle("later", on && +b.dataset.t > v.t));
 }
 function tradeTip(btn) {
   const tip = $("tl-tip");
   if (!btn) { tip.hidden = true; return; }
-  if (btn.dataset.c) {
-    const items = btn.dataset.c.split(",").map((i) => (ui.tlTrades || [])[+i]).filter(Boolean);
-    if (!items.length) { tip.hidden = true; return; }
-    const lines = items.slice(0, 5).map((t) => {
-      const sell = t.side === "sell";
-      return '<div class="cl"><span class="side ' + (sell ? "sell" : "buy") + '">' + SIDE_SVG[sell ? "sell" : "buy"] + (sell ? "Sell" : "Buy") + "</span>" +
-        '<span class="w">' + esc(fullTime(t.time)) + "</span>" + (sell && isNum(t.realized_pnl) ? '<span class="pp ' + direction(t.realized_pnl, 2) + '">' + esc(money(t.realized_pnl, { sign: true })) + "</span>" : "") + "</div>";
-    }).join("") + (items.length > 5 ? '<div class="m">and ' + (items.length - 5) + " more</div>" : "");
-    tip.innerHTML = '<div class="h"><b>' + esc(coinName(items[0].symbol)) + "</b><span class=\"muted\">" + items.length + " trades</span></div>" + lines;
-    placeTradeTip(tip, btn);
-    return;
-  }
   const t = (ui.tlTrades || [])[+btn.dataset.i];
   if (!t) { tip.hidden = true; return; }
   const sell = t.side === "sell";
@@ -1821,16 +1714,10 @@ function renderActivity() {
   const kind = ui.tab === "log" ? ui.logKind : ui.tab === "trades" ? "live" : "replay";
   const st = periodStats(kind);
   const shown = periodTrades(kind).length;
-  setHtml($("act-h"), st && isNum(st.win) ? '<span class="big">' + fmtNum(st.win, 0, 0) + '<small>%</small></span> <span class="say">of trades made money</span>' : '<span class="say">Trades</span>');
-  const partial = st && isNum(st.trades) && st.trades > shown && ui.tab !== "log";
-  // the count as a glyph and a meter: "100/144" when the track holds only the latest trades
-  const stats = st ? '<span title="' + (partial ? "The track shows the latest " + shown + " of the period's " + st.trades + " trades" : "Trades in this period") + '">' +
-    (partial ? '<i class="wd">Bars show the</i>latest <b>' + esc(fmtNum(shown, 0, 0)) + "</b> of " + esc(fmtNum(st.trades, 0, 0)) + " trades"
-      : "<b>" + esc(isNum(st.trades) ? fmtNum(st.trades, 0, 0) : "\u2013") + "</b> trades") + "</span>" : "";
-  if ($("act-stats").innerHTML !== stats) $("act-stats").innerHTML = stats;
-  // r19: two keys, each a bar and its arrow; the bar's length (dollars) is told by every bar's tooltip
-  const key = ui.tab === "log" ? "" : '<span class="up" title="A closed trade that made money: a bar up, taller for more dollars"><i class="k bar up"></i>' + arrow("up") + 'Profit</span><span class="down" title="A closed trade that lost money: a bar down, longer for more dollars"><i class="k bar down"></i>' + arrow("down") + "Loss</span>";
-  setHtml($("act-key"), key);
+  // the headline counts the very bars drawn under it
+  const shut = closedTrades(kind), won = shut.filter((t) => t.realized_pnl > 0).length, part = st && isNum(st.trades) && st.trades > shown;
+  setHtml($("act-h"), !shut.length ? "Trades" : (won === shut.length ? "All" : won) + (won === shut.length && !part ? " " : " of ") + (part ? "the last " : "") + shut.length + (shut.length === 1 ? " trade" : " trades") + " made money");
+  setHtml($("act-x"), ui.tab === "log" || !shut.length ? "" : 'Each bar is one trade, <span class="nb">up for a profit, down for a loss</span>');
   let html = "", total = 0;
   if (ui.tab === "log") {
     const list = kind === "live" ? live : rep;
@@ -1861,27 +1748,49 @@ function bindActivity() {
     renderActivity();
   });
   const body = $("act-body");
-  body.addEventListener("pointerover", (e) => tradeTip(e.target.closest(".tl-m")));
-  body.addEventListener("pointerout", (e) => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest(".tl-m")) tradeTip(null); });
-  body.addEventListener("focusin", (e) => tradeTip(e.target.closest(".tl-m")));
-  body.addEventListener("focusout", () => tradeTip(null));
-  addEventListener("keydown", (e) => { if (e.key === "Escape") clearTradesPick(); });
-  addEventListener("pointerdown", (e) => { if (!e.target.closest(".tl-row.pick, #markets")) clearTradesPick(); });
-  $("act-more").addEventListener("click", () => { ui.showAll = !ui.showAll; renderActivity(); });
-  // pointing along a track moves the hero to that moment; leaving the timeline springs it back to now
-  body.addEventListener("pointermove", (e) => {
-    const ax = ui.tlAxis;
-    const tr = (e.target.closest && e.target.closest(".tl-track")) || body.querySelector(".tl-track");
-    if (!ax || !tr || !hero.pts.length || ax.kind !== (ui.view === "live" ? "live" : "replay")) return;
-    if (!e.target.closest || !e.target.closest(".tl-track, .tl-ax")) { if (ui.tlScrub) { ui.tlScrub = false; releaseScrub(); } return; }
-    const r = tr.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    // the strip is in trade order: pointing at a bar moves the hero to that trade's moment
-    const bars = tr.querySelectorAll(".tl-m");
-    const t = bars.length ? +bars[Math.min(bars.length - 1, Math.floor(fx * bars.length))].dataset.t : ax.t0 + fx * (ax.t1 - ax.t0);
-    ui.tlScrub = true;
-    scrubTo((t - hero.t0) / (hero.t1 - hero.t0 || 1));
+  // the nearest bar answers, so a 4 px bar on a phone is as easy to read as a wide one
+  const near = (e) => {
+    const plot = e.target.closest && e.target.closest(".t-plot");
+    if (!plot) return null;
+    let hit = null, d = 40;
+    plot.querySelectorAll(".t-bar").forEach((b) => { const r = b.getBoundingClientRect(), x = Math.abs(e.clientX - r.left - r.width / 2); if (x < d) { d = x; hit = b; } });
+    return hit;
+  };
+  let lit = null;
+  const point = (b) => { if (lit === b && (!b || !$("tl-tip").hidden)) return; if (lit) lit.classList.remove("on"); lit = b; if (b) b.classList.add("on"); tradeTip(b); };
+  body.addEventListener("focusin", (e) => { const b = e.target.closest(".t-bar"); if (b) point(b); });
+  body.addEventListener("focusout", () => point(null));
+  body.addEventListener("keydown", (e) => {
+    const b = e.target.closest(".t-bar");
+    if (!b) return;
+    const all = [...body.querySelectorAll(".t-bar:not(.off)")], i = all.indexOf(b);
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to == null || !all.length) return;
+    e.preventDefault();
+    const next = all[Math.max(0, Math.min(all.length - 1, to))];
+    body.querySelectorAll('.t-bar[tabindex="0"]').forEach((x) => { x.tabIndex = -1; });
+    next.tabIndex = 0;
+    next.focus({ preventScroll: true });
   });
-  body.addEventListener("pointerleave", () => { if (ui.tlScrub) { ui.tlScrub = false; releaseScrub(); } });
+  body.addEventListener("click", (e) => {
+    const b = e.target.closest(".t-pick");
+    if (!b) return;
+    ui.focusSym = ui.focusSym === b.dataset.sym ? null : b.dataset.sym;
+    markTrades();
+  });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") clearTradesPick(); });
+  addEventListener("pointerdown", (e) => { if (!e.target.closest(".t-all, #markets")) clearTradesPick(); });
+  $("act-more").addEventListener("click", () => { ui.showAll = !ui.showAll; renderActivity(); });
+  // pointing at a trade moves the hero to that trade's moment; leaving the bars springs it back to now
+  body.addEventListener("pointermove", (e) => {
+    const b = near(e), ax = ui.tlAxis;
+    point(b);
+    if (!b || !ax || !hero.pts.length || ax.kind !== (ui.view === "live" ? "live" : "replay")) { if (ui.tlScrub) { ui.tlScrub = false; releaseScrub(); } return; }
+    ui.tlScrub = true;
+    scrubTo((+b.dataset.t - hero.t0) / (hero.t1 - hero.t0 || 1));
+  });
+  body.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") point(near(e)); });
+  body.addEventListener("pointerleave", () => { point(null); if (ui.tlScrub) { ui.tlScrub = false; releaseScrub(); } });
   let lastW = 0;
   new ResizeObserver(() => {
     const w = Math.round(body.clientWidth / 24);
